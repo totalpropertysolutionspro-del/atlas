@@ -26,6 +26,7 @@ export default function CosmicPage() {
   const [solarWind, setSolarWind] = useState(null)
   const [apod, setApod] = useState(null)
   const [neo, setNeo] = useState(null)
+  const [launches, setLaunches] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdate, setLastUpdate] = useState(null)
 
@@ -58,6 +59,12 @@ export default function CosmicPage() {
         const hazardous = allNeo.filter(n => n.is_potentially_hazardous_asteroid)
         setNeo({ total: allNeo.length, hazardous: hazardous.length, closest: allNeo.sort((a, b) => parseFloat(a.close_approach_data[0]?.miss_distance?.kilometers) - parseFloat(b.close_approach_data[0]?.miss_distance?.kilometers))[0] })
       })
+      .catch(() => {})
+
+    // Upcoming launches
+    fetch('https://fdo.rocketlaunch.live/json/launches/next/5')
+      .then(r => r.json())
+      .then(data => setLaunches(data.result || []))
       .catch(() => {})
   }
 
@@ -159,6 +166,54 @@ export default function CosmicPage() {
         </>
       )}
 
+      {/* Upcoming Launches */}
+      {launches.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12, marginTop: 32 }}>
+            Upcoming Space Launches
+          </h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 32 }}>
+            {launches.map((launch, i) => (
+              <div key={i} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 10, padding: '14px 16px', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 160 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#8B5CF6', marginBottom: 4 }}>{launch.name || launch.vehicle?.name || 'TBD'}</div>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{launch.provider?.name || 'Unknown provider'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>Mission</div>
+                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>{launch.mission_description || launch.mission || '—'}</div>
+                </div>
+                <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>Date</div>
+                  <div style={{ fontSize: 12, color: '#FFD700' }}>{launch.t0 ? new Date(launch.t0).toLocaleDateString() : launch.win_open ? new Date(launch.win_open).toLocaleDateString() : 'TBD'}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Space Galleries */}
+      <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12, marginTop: launches.length > 0 ? 0 : 32 }}>
+        Space Telescope Galleries
+      </h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12, marginBottom: 32 }}>
+        {[
+          { name: 'James Webb Space Telescope', desc: 'Latest JWST images from the deepest views of the universe', url: 'https://webbtelescope.org/resource-gallery/images', color: '#00D4FF' },
+          { name: 'Hubble Space Telescope', desc: 'Iconic Hubble imagery spanning 30+ years of cosmic discovery', url: 'https://hubblesite.org/images', color: '#FFD700' },
+          { name: 'NASA Image Gallery', desc: 'Full NASA image and video library across all missions', url: 'https://images.nasa.gov', color: '#8B5CF6' },
+        ].map(g => (
+          <a key={g.name} href={g.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', display: 'block', background: 'rgba(255,255,255,0.03)', border: `1px solid ${g.color}22`, borderRadius: 10, padding: '16px 18px', transition: 'background 0.2s' }}
+            onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
+            onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
+          >
+            <div style={{ fontSize: 13, fontWeight: 700, color: g.color, marginBottom: 6 }}>{g.name}</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', lineHeight: 1.5 }}>{g.desc}</div>
+            <div style={{ fontSize: 10, color: g.color, marginTop: 8, opacity: 0.7 }}>Open gallery →</div>
+          </a>
+        ))}
+      </div>
+
       {/* Space Weather Scale */}
       <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Space Weather Scales</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
@@ -177,7 +232,7 @@ export default function CosmicPage() {
 
       <div style={{ marginTop: 32, padding: '12px 16px', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.15)', borderRadius: 10 }}>
         <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.4)', lineHeight: 1.6 }}>
-          Solar wind data from NOAA Space Weather Prediction Center. APOD and NEO data from NASA Open APIs (api.nasa.gov).
+          Solar wind data from NOAA Space Weather Prediction Center. APOD and NEO data from NASA Open APIs (api.nasa.gov). Launch data from RocketLaunch.live.
         </p>
       </div>
     </div>

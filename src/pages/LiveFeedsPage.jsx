@@ -3,19 +3,9 @@ import { Radio, ExternalLink } from 'lucide-react'
 
 const FEEDS = [
   {
-    id: 'iss',
-    title: 'NASA ISS Live Feed',
-    description: 'Real-time view from the International Space Station orbiting Earth at 17,500 mph',
-    embedUrl: 'https://www.youtube.com/embed/xRPjKQtRXR8?autoplay=1&mute=1',
-    category: 'Space',
-    color: '#00D4FF',
-    live: true,
-    isYoutube: true,
-  },
-  {
     id: 'nasatv',
-    title: 'NASA Live TV',
-    description: 'Official NASA Television broadcasting launches, missions, and space news',
+    title: 'NASA TV Live',
+    description: 'Official NASA Television 24/7',
     embedUrl: 'https://www.youtube.com/embed/21X5lGlDOfg?autoplay=1&mute=1',
     category: 'Space',
     color: '#00D4FF',
@@ -23,44 +13,54 @@ const FEEDS = [
     isYoutube: true,
   },
   {
-    id: 'volcano1',
-    title: 'Kilauea Volcano — Hawaii',
-    description: 'Live webcam from USGS monitoring the Kilauea volcano on Big Island, Hawaii',
-    embedUrl: 'https://www.youtube.com/embed/wj2cjuGSbHo?autoplay=1&mute=1',
+    id: 'iss',
+    title: 'Earth from ISS (4K)',
+    description: 'Live 4K view of Earth from the International Space Station',
+    embedUrl: 'https://www.youtube.com/embed/xRPjKQtRXR8?autoplay=0&mute=1',
+    category: 'Space',
+    color: '#00D4FF',
+    live: true,
+    isYoutube: true,
+  },
+  {
+    id: 'kilauea',
+    title: 'Kilauea Volcano Live',
+    description: "USGS live cam — Halemaʻumaʻu Crater, Hawaii",
+    embedUrl: 'https://www.youtube.com/embed/wj2cjuGSbHo?autoplay=0&mute=1',
     category: 'Earth',
     color: '#FF3B3B',
     live: true,
     isYoutube: true,
   },
   {
-    id: 'etna',
-    title: 'Mount Etna — Sicily',
-    description: "Europe's most active volcano. Real-time monitoring of Mount Etna activity",
-    embedUrl: 'https://www.skylinewebcams.com/en/webcam/italia/sicilia/catania/vulcano-etna.html',
-    category: 'Earth',
-    color: '#FF3B3B',
-    live: true,
-    isYoutube: false,
-  },
-  {
-    id: 'oldfaithful',
-    title: 'Old Faithful — Yellowstone',
-    description: 'Live stream of the iconic Old Faithful geyser in Yellowstone National Park',
-    embedUrl: 'https://www.youtube.com/embed/wS9dxzmNlHI?autoplay=1&mute=1',
-    category: 'Earth',
-    color: '#FF3B3B',
+    id: 'spaceuniverse',
+    title: 'Space & Universe',
+    description: 'Space exploration and universe documentary stream',
+    embedUrl: 'https://www.youtube.com/embed/nkHHFEF4JEs?autoplay=0&mute=1',
+    category: 'Space',
+    color: '#8B5CF6',
     live: true,
     isYoutube: true,
   },
   {
     id: 'jacksonhole',
     title: 'Jackson Hole Town Square',
-    description: 'Live 24/7 webcam from the iconic Town Square in Jackson Hole, Wyoming',
-    embedUrl: 'https://www.youtube.com/embed/1EiC9bvVGnk?autoplay=1&mute=1',
+    description: 'Live cam — Jackson Hole, Wyoming',
+    embedUrl: 'https://www.youtube.com/embed/1EiC9bvVGnk?autoplay=0&mute=1',
     category: 'Cities',
     color: '#8B5CF6',
     live: true,
     isYoutube: true,
+  },
+  {
+    id: 'flightradar',
+    title: 'Live Flight Radar',
+    description: 'Real-time aircraft tracking worldwide',
+    embedUrl: 'https://www.flightradar24.com/simple_index.php',
+    category: 'Earth',
+    color: '#FFD700',
+    live: true,
+    isYoutube: false,
   },
 ]
 
@@ -127,7 +127,7 @@ export default function LiveFeedsPage() {
               <iframe
                 src={activeEmbed.embedUrl}
                 style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' }}
-                allow="autoplay; encrypted-media"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />
             </div>
@@ -153,7 +153,7 @@ export default function LiveFeedsPage() {
               <iframe
                 src={feed.isYoutube ? feed.embedUrl + '&controls=0' : feed.embedUrl}
                 style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none', pointerEvents: 'none' }}
-                allow="autoplay"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 loading="lazy"
               />
               {/* Live badge */}

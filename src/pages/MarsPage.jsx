@@ -59,6 +59,20 @@ export default function MarsPage() {
         </button>
       </div>
 
+      {/* Mars Name Certificate */}
+      <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>
+        Your Name on Mars
+      </h2>
+      <div style={{ background: '#000', borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(255,107,53,0.2)', marginBottom: 24 }}>
+        <iframe
+          src="https://mars.nasa.gov/layout/embed/send-your-name/future/certificate/?cn=Miguel+Medina"
+          style={{ width: '100%', height: 340, border: 'none', display: 'block' }}
+          title="Mars Name Certificate"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+      </div>
+
       {/* Mars Now Embed */}
       <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>
         Mars Now — Active Missions
