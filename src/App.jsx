@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import Sidebar from './components/Sidebar'
 import BottomNav from './components/BottomNav'
@@ -12,10 +12,17 @@ import MoonPage from './pages/MoonPage'
 import MarsPage from './pages/MarsPage'
 import UnknownPage from './pages/UnknownPage'
 import WorldIntelPage from './pages/WorldIntelPage'
+import LibraryPage from './pages/LibraryPage'
 
 export default function App() {
   const [activePage, setActivePage] = useState('globe')
   const [globeFocusEvent, setGlobeFocusEvent] = useState(null)
+  const [scanLine, setScanLine] = useState(true)
+
+  useEffect(() => {
+    const t = setTimeout(() => setScanLine(false), 2500)
+    return () => clearTimeout(t)
+  }, [])
 
   const handleNavigate = (page) => setActivePage(page)
 
@@ -34,6 +41,7 @@ export default function App() {
       case 'mars':    return <MarsPage />
       case 'unknown': return <UnknownPage onFocusGlobe={handleFocusOnGlobe} />
       case 'intel':   return <WorldIntelPage />
+      case 'library': return <LibraryPage />
       default:        return <GlobePage />
     }
   }
@@ -42,6 +50,8 @@ export default function App() {
     <div style={{ display: 'flex', height: '100vh', width: '100vw', overflow: 'hidden', background: '#0a0a0f', position: 'relative' }}>
       <StarBackground />
       <EasterEggs />
+      {/* Global scan line on first app load */}
+      {scanLine && <div className="scan-line" style={{ position: 'fixed', zIndex: 9990, top: 0 }} />}
 
       <Sidebar activePage={activePage} onNavigate={handleNavigate} />
 
