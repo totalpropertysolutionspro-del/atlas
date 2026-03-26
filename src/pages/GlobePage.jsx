@@ -76,6 +76,17 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
 
   const allPoints = [...earthquakes, ...uapPoints]
 
+  // Haversine — find nearby events within radiusKm
+  const findNearby = (lat, lng, radiusKm = 1200) => {
+    const R = 6371
+    return allPoints.filter(p => {
+      const dLat = (p.lat - lat) * Math.PI / 180
+      const dLng = (p.lng - lng) * Math.PI / 180
+      const a = Math.sin(dLat/2)**2 + Math.cos(lat*Math.PI/180)*Math.cos(p.lat*Math.PI/180)*Math.sin(dLng/2)**2
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)) <= radiusKm
+    }).slice(0, 6)
+  }
+
   // Focus on event from other pages
   useEffect(() => {
     if (focusEvent && globeRef.current && ready) {
@@ -221,7 +232,13 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
             pointRadius="size"
             pointAltitude={0.01}
             pointLabel={pointLabel}
-            onPointClick={(point) => setSelectedPoint(point)}
+            onPointClick={(point) => setSelectedPoint({ ...point, nearby: findNearby(point.lat, point.lng) })}
+            onGlobeClick={({ lat, lng }) => {
+              const nearby = findNearby(lat, lng)
+              if (nearby.length > 0) {
+                setSelectedPoint({ lat, lng, label: `${nearby.length} event${nearby.length > 1 ? 's' : ''} nearby`, type: 'area', nearby, color: '#00D4FF' })
+              }
+            }}
             onGlobeReady={() => setReady(true)}
             enablePointerInteraction={true}
           />
@@ -266,9 +283,38 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
               {selectedPoint.description.substring(0, 160)}...
             </div>
           )}
-          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 8 }}>
-            {selectedPoint.time}
-          </div>
+          {selectedPoint.time && (
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 8 }}>
+              {selectedPoint.time}
+            </div>
+          )}
+          {/* Nearby events */}
+          {selectedPoint.nearby && selectedPoint.nearby.length > 0 && (
+            <div style={{ marginTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
+              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em', marginBottom: 8 }}>
+                NEARBY EVENTS (1200 km radius)
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {selectedPoint.nearby.map((e, i) => (
+                  <div
+                    key={i}
+                    onClick={() => setSelectedPoint({ ...e, nearby: findNearby(e.lat, e.lng) })}
+                    style={{
+                      fontSize: 11, color: 'rgba(255,255,255,0.65)', cursor: 'pointer',
+                      padding: '4px 8px', borderRadius: 6, background: `${e.color}10`,
+                      border: `1px solid ${e.color}20`,
+                      display: 'flex', alignItems: 'center', gap: 6,
+                    }}
+                    onMouseEnter={ev => ev.currentTarget.style.background = `${e.color}20`}
+                    onMouseLeave={ev => ev.currentTarget.style.background = `${e.color}10`}
+                  >
+                    <div style={{ width: 6, height: 6, borderRadius: '50%', background: e.color, flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

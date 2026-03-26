@@ -35,26 +35,27 @@ const UAP_FACTS = [
   "The term 'UAP' replaced 'UFO' in all official US government documents specifically to reduce stigma and encourage military personnel to report encounters without career risk.",
 ]
 
-const CORNERS = [
-  { bottom: 100, left: 20 },
-  { bottom: 100, right: 20 },
-  { top: 80,    left: 20 },
-  { top: 80,    right: 20 },
+// Different alien types with different walk speeds and vertical positions
+const ALIEN_CONFIGS = [
+  { emoji: '👽', speed: 8,  bottomOffset: 120, size: 32, label: 'classic'  },
+  { emoji: '🛸', emoji2: '👾', speed: 12, bottomOffset: 140, size: 28, label: 'invader' },
+  { emoji: '👽', speed: 6,  bottomOffset: 100, size: 36, label: 'big'      },
 ]
 
 export default function EasterEggs() {
-  const [alien, setAlien]         = useState(null)
-  const [ufo, setUfo]             = useState(false)
-  const [rocket, setRocket]       = useState(null)
+  const [walkers,   setWalkers]   = useState([])      // walking aliens
+  const [ufo,       setUfo]       = useState(false)
+  const [rocket,    setRocket]    = useState(null)
   const [watermark, setWatermark] = useState(null)
-  const [toast, setToast]         = useState(null)
+  const [toast,     setToast]     = useState(null)
 
-  const alienTimer     = useRef(null)
   const ufoTimer       = useRef(null)
   const rocketTimer    = useRef(null)
   const watermarkTimer = useRef(null)
   const toastTimer     = useRef(null)
+  const walkerTimer    = useRef(null)
   const lastFactIdx    = useRef(-1)
+  const walkerIdRef    = useRef(0)
 
   const getRandomFact = () => {
     let idx
@@ -64,29 +65,38 @@ export default function EasterEggs() {
     return UAP_FACTS[idx]
   }
 
-  const showAlien = () => {
-    const corner = CORNERS[Math.floor(Math.random() * CORNERS.length)]
-    setAlien({ ...corner, fading: false })
-    setTimeout(() => setAlien(prev => prev ? { ...prev, fading: true } : null), 5000)
-    setTimeout(() => setAlien(null), 6200)
-  }
-
-  const handleAlienClick = () => {
+  const handleAlienClick = (id) => {
     clearTimeout(toastTimer.current)
     setToast(getRandomFact())
     toastTimer.current = setTimeout(() => setToast(null), 9000)
-    setAlien(null)
+    setWalkers(prev => prev.filter(w => w.id !== id))
   }
 
-  const scheduleAlien = () => {
-    const delay = 30000 + Math.random() * 15000
-    alienTimer.current = setTimeout(() => { showAlien(); scheduleAlien() }, delay)
+  const spawnWalker = () => {
+    const config = ALIEN_CONFIGS[Math.floor(Math.random() * ALIEN_CONFIGS.length)]
+    const id = ++walkerIdRef.current
+    const duration = config.speed + Math.random() * 4  // seconds
+
+    setWalkers(prev => [...prev, { id, ...config, duration, key: id }])
+
+    // Remove walker after it finishes walking
+    setTimeout(() => {
+      setWalkers(prev => prev.filter(w => w.id !== id))
+    }, (duration + 0.5) * 1000)
+  }
+
+  const scheduleWalker = () => {
+    const delay = 25000 + Math.random() * 20000
+    walkerTimer.current = setTimeout(() => {
+      spawnWalker()
+      scheduleWalker()
+    }, delay)
   }
 
   const scheduleUfo = () => {
     ufoTimer.current = setTimeout(() => {
       setUfo(true)
-      setTimeout(() => setUfo(false), 5000)
+      setTimeout(() => setUfo(false), 7000)
       scheduleUfo()
     }, 60000 + Math.random() * 20000)
   }
@@ -111,12 +121,12 @@ export default function EasterEggs() {
   }
 
   useEffect(() => {
-    scheduleAlien()
+    scheduleWalker()
     scheduleUfo()
     scheduleRocket()
     scheduleWatermark()
     return () => {
-      clearTimeout(alienTimer.current)
+      clearTimeout(walkerTimer.current)
       clearTimeout(ufoTimer.current)
       clearTimeout(rocketTimer.current)
       clearTimeout(watermarkTimer.current)
@@ -128,60 +138,57 @@ export default function EasterEggs() {
     <>
       {/* Alien face watermark — very faint background */}
       {watermark && (
-        <div
-          style={{
-            position: 'fixed',
-            left: `${watermark.x}%`,
-            top: `${watermark.y}%`,
-            fontSize: 200,
-            zIndex: 1,
-            pointerEvents: 'none',
-            userSelect: 'none',
-            animation: 'watermark-fade 9s ease forwards',
-            filter: 'grayscale(1) brightness(0.15) sepia(1) hue-rotate(100deg)',
-            transform: 'translate(-50%, -50%)',
-          }}
-        >
-          👽
-        </div>
+        <div style={{
+          position: 'fixed',
+          left: `${watermark.x}%`,
+          top: `${watermark.y}%`,
+          fontSize: 200,
+          zIndex: 1,
+          pointerEvents: 'none',
+          userSelect: 'none',
+          animation: 'watermark-fade 9s ease forwards',
+          filter: 'grayscale(1) brightness(0.15) sepia(1) hue-rotate(100deg)',
+          transform: 'translate(-50%, -50%)',
+        }}>👽</div>
       )}
 
-      {/* Clickable alien */}
-      {alien && (
+      {/* Walking aliens — march across the bottom */}
+      {walkers.map(walker => (
         <div
-          onClick={handleAlienClick}
+          key={walker.key}
+          onClick={() => handleAlienClick(walker.id)}
           title="Click me..."
           style={{
             position: 'fixed',
-            ...alien,
-            fontSize: 34,
-            cursor: 'pointer',
+            bottom: walker.bottomOffset,
+            left: '-70px',
             zIndex: 9998,
-            opacity: alien.fading ? 0 : 1,
-            transition: alien.fading ? 'opacity 1.2s ease' : 'opacity 0.6s ease',
-            filter: 'drop-shadow(0 0 14px rgba(57,255,20,0.9))',
+            cursor: 'pointer',
             userSelect: 'none',
-            animation: alien.fading ? 'none' : 'float-in 0.5s ease',
+            animation: `alien-march ${walker.duration}s linear forwards`,
+            filter: 'drop-shadow(0 0 14px rgba(57,255,20,0.9))',
           }}
         >
-          👽
+          <div style={{
+            fontSize: walker.size,
+            animation: `alien-bob ${0.5 + Math.random() * 0.3}s ease-in-out infinite`,
+          }}>
+            {walker.emoji}
+          </div>
         </div>
-      )}
+      ))}
 
-      {/* UFO flyby */}
+      {/* UFO flyby — wavy bezier curve path */}
       {ufo && (
         <div style={{
           position: 'fixed',
-          top: 20,
-          fontSize: 28,
+          fontSize: 30,
           zIndex: 9998,
-          animation: 'ufo-fly 5s linear forwards',
+          animation: 'ufo-bezier 7s ease-in-out forwards',
           pointerEvents: 'none',
           userSelect: 'none',
-          filter: 'drop-shadow(0 0 12px rgba(0,212,255,0.9))',
-        }}>
-          🛸
-        </div>
+          filter: 'drop-shadow(0 0 14px rgba(0,212,255,0.9))',
+        }}>🛸</div>
       )}
 
       {/* Rocket launch from bottom */}
@@ -197,9 +204,7 @@ export default function EasterEggs() {
           userSelect: 'none',
           filter: 'drop-shadow(0 0 10px rgba(255,165,0,0.9))',
           transform: 'translateX(-50%)',
-        }}>
-          🚀
-        </div>
+        }}>🚀</div>
       )}
 
       {/* Fact toast */}

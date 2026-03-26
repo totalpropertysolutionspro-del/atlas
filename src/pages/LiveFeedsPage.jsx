@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Radio, ExternalLink } from 'lucide-react'
+import { Radio, ExternalLink, Plane } from 'lucide-react'
 
 const FEEDS = [
   {
@@ -55,12 +55,13 @@ const FEEDS = [
   {
     id: 'flightradar',
     title: 'Live Flight Radar',
-    description: 'Real-time aircraft tracking worldwide',
-    embedUrl: 'https://www.flightradar24.com/simple_index.php',
+    description: 'Real-time global aircraft tracking via ADS-B Exchange',
+    embedUrl: 'https://globe.adsbexchange.com/?&mlat=1&zoom=3',
     category: 'Earth',
     color: '#FFD700',
     live: true,
     isYoutube: false,
+    externalUrl: 'https://www.flightradar24.com/',
   },
 ]
 
@@ -114,14 +115,23 @@ export default function LiveFeedsPage() {
       {activeEmbed && (
         <div style={{ marginBottom: 20 }}>
           <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,59,59,0.3)',
+            background: 'rgba(255,255,255,0.04)', border: `1px solid ${activeEmbed.color}40`,
             borderRadius: 12, overflow: 'hidden',
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{activeEmbed.title}</span>
-              <button onClick={() => setActiveEmbed(null)} style={{
-                background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 18,
-              }}>×</button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {activeEmbed.externalUrl && (
+                  <a href={activeEmbed.externalUrl} target="_blank" rel="noopener noreferrer"
+                    style={{ fontSize: 11, color: activeEmbed.color, background: `${activeEmbed.color}15`, border: `1px solid ${activeEmbed.color}30`, borderRadius: 6, padding: '4px 10px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <Plane size={11} />
+                    FlightRadar24 ↗
+                  </a>
+                )}
+                <button onClick={() => setActiveEmbed(null)} style={{
+                  background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 18,
+                }}>×</button>
+              </div>
             </div>
             <div style={{ position: 'relative', paddingBottom: '56.25%', height: 0 }}>
               <iframe

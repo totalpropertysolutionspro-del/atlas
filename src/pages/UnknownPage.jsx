@@ -1,6 +1,143 @@
-import { useState, useEffect } from 'react'
-import { AlertTriangle, MapPin, ExternalLink, Bookmark, BookmarkCheck, RefreshCw } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { AlertTriangle, MapPin, ExternalLink, Bookmark, BookmarkCheck, RefreshCw, Trash2, Save } from 'lucide-react'
 import { useBookmarks } from '../hooks/useBookmarks'
+
+const RESEARCH_KEY = 'atlas_research_notes'
+
+function ResearchBoard() {
+  const [notes, setNotes]   = useState(() => JSON.parse(localStorage.getItem(RESEARCH_KEY) || '[]'))
+  const [draft, setDraft]   = useState('')
+  const [title, setTitle]   = useState('')
+  const textRef = useRef(null)
+
+  const save = () => {
+    if (!draft.trim()) return
+    const note = {
+      id:      Date.now(),
+      title:   title.trim() || `Note ${new Date().toLocaleTimeString()}`,
+      body:    draft.trim(),
+      created: new Date().toISOString(),
+    }
+    const updated = [note, ...notes]
+    setNotes(updated)
+    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
+    setDraft('')
+    setTitle('')
+    textRef.current?.focus()
+  }
+
+  const remove = (id) => {
+    const updated = notes.filter(n => n.id !== id)
+    setNotes(updated)
+    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
+  }
+
+  const handleKey = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save() }
+  }
+
+  return (
+    <div>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 20, lineHeight: 1.6 }}>
+        Private research board — notes are saved locally in your browser. Use Ctrl+Enter to save quickly.
+      </p>
+
+      {/* Input area */}
+      <div style={{
+        background: 'rgba(57,255,20,0.04)', border: '1px solid rgba(57,255,20,0.15)',
+        borderRadius: 12, padding: 16, marginBottom: 24,
+      }}>
+        <input
+          value={title}
+          onChange={e => setTitle(e.target.value)}
+          placeholder="Note title (optional)..."
+          style={{
+            width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 8, padding: '8px 12px', color: '#fff', fontSize: 12,
+            fontFamily: 'Space Grotesk, sans-serif', outline: 'none', marginBottom: 10,
+          }}
+          onFocus={e => e.target.style.borderColor = 'rgba(57,255,20,0.4)'}
+          onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
+        />
+        <textarea
+          ref={textRef}
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          onKeyDown={handleKey}
+          placeholder="Add a research note, observation, hypothesis, or link... (Ctrl+Enter to save)"
+          rows={4}
+          style={{
+            width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 8, padding: '10px 12px', color: '#fff', fontSize: 12, resize: 'vertical',
+            fontFamily: 'Space Grotesk, sans-serif', outline: 'none', lineHeight: 1.7,
+          }}
+          onFocus={e => e.target.style.borderColor = 'rgba(57,255,20,0.4)'}
+          onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.2)' }}>{draft.length} chars · {notes.length} saved</span>
+          <button
+            onClick={save}
+            disabled={!draft.trim()}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              background: draft.trim() ? 'rgba(57,255,20,0.15)' : 'rgba(255,255,255,0.04)',
+              border: `1px solid ${draft.trim() ? 'rgba(57,255,20,0.4)' : 'rgba(255,255,255,0.08)'}`,
+              borderRadius: 8, padding: '7px 16px', color: draft.trim() ? '#39FF14' : 'rgba(255,255,255,0.3)',
+              cursor: draft.trim() ? 'pointer' : 'default', fontSize: 12, fontWeight: 600,
+              fontFamily: 'Space Grotesk, sans-serif', transition: 'all 0.2s',
+            }}
+          >
+            <Save size={13} />
+            Save Note
+          </button>
+        </div>
+      </div>
+
+      {/* Saved notes */}
+      {notes.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>
+          No notes yet. Start documenting your research above.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {notes.map((note, i) => (
+            <div
+              key={note.id}
+              className="hud-card"
+              style={{
+                background: 'rgba(57,255,20,0.02)', border: '1px solid rgba(57,255,20,0.12)',
+                borderLeft: '3px solid rgba(57,255,20,0.4)',
+                borderRadius: 10, padding: '14px 16px',
+                animation: `float-in 0.3s ease ${i * 0.03}s both`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#39FF14' }}>{note.title}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>
+                    {new Date(note.created).toLocaleDateString()}
+                  </span>
+                  <button
+                    onClick={() => remove(note.id)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,59,59,0.4)', display: 'flex', padding: 2 }}
+                    onMouseEnter={e => e.currentTarget.style.color = '#FF3B3B'}
+                    onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,59,59,0.4)'}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>
+                {note.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 // ── Disclosure Timeline ──────────────────────────────────────────────
 const TIMELINE = [
@@ -231,9 +368,10 @@ export default function UnknownPage() {
   const filtered = filter === 'all' ? SAMPLE_SIGHTINGS : SAMPLE_SIGHTINGS.filter(s => s.shape === filter)
 
   const TABS = [
-    { id: 'timeline', label: '⏱ DISCLOSURE' },
-    { id: 'news',     label: '📡 INTEL FEED' },
-    { id: 'sightings', label: '👁 SIGHTINGS' },
+    { id: 'timeline',  label: '⏱ DISCLOSURE' },
+    { id: 'news',      label: '📡 INTEL FEED' },
+    { id: 'sightings', label: '👁 SIGHTINGS'  },
+    { id: 'research',  label: '📋 RESEARCH'   },
   ]
 
   return (
@@ -471,6 +609,9 @@ export default function UnknownPage() {
           </div>
         </div>
       )}
+
+      {/* ── RESEARCH BOARD ── */}
+      {activeTab === 'research' && <ResearchBoard />}
 
       {/* Article reader modal */}
       {selectedArticle && (
