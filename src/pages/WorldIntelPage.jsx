@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { ExternalLink, Search, Bookmark, BookmarkCheck, X, RefreshCw } from 'lucide-react'
 import { useBookmarks } from '../hooks/useBookmarks'
-
-const PROXY = 'https://api.rss2json.com/v1/api.json?rss_url='
+import { fetchFeed, formatArticles } from '../utils/fetchRSS'
 
 const CATEGORIES = [
   {
@@ -11,7 +10,8 @@ const CATEGORIES = [
     color: '#39FF14',
     feeds: [
       { label: 'The Debrief',      url: 'https://thedebrief.org/feed/',                              color: '#00D4FF' },
-      { label: 'The Black Vault',  url: 'https://www.theblackvault.com/documentdb/feed/',             color: '#8B5CF6' },
+      { label: 'NUFORC',           url: 'https://nuforc.org/feed/',                                  color: '#8B5CF6' },
+      { label: 'UAP News',         url: 'https://www.uapmedia.uk/feed',                              color: '#39FF14' },
     ],
   },
   {
@@ -19,8 +19,8 @@ const CATEGORIES = [
     label: '🏛 Disclosure',
     color: '#00D4FF',
     feeds: [
-      { label: 'Liberation Times', url: 'https://www.liberationtimes.com/feed/',                      color: '#39FF14' },
       { label: 'The Debrief',      url: 'https://thedebrief.org/feed/',                              color: '#00D4FF' },
+      { label: 'The Intercept',    url: 'https://theintercept.com/feed/?rss',                        color: '#39FF14' },
     ],
   },
   {
@@ -29,6 +29,8 @@ const CATEGORIES = [
     color: '#8B5CF6',
     feeds: [
       { label: 'Space.com',        url: 'https://www.space.com/feeds/all',                           color: '#8B5CF6' },
+      { label: 'NASA Breaking',    url: 'https://www.nasa.gov/feed/',                                color: '#00D4FF' },
+      { label: 'SpaceNews',        url: 'https://spacenews.com/feed/',                               color: '#FFD700' },
     ],
   },
   {
@@ -38,6 +40,7 @@ const CATEGORIES = [
     feeds: [
       { label: 'TechCrunch',       url: 'https://techcrunch.com/feed/',                              color: '#00FF88' },
       { label: 'Ars Technica',     url: 'https://feeds.arstechnica.com/arstechnica/technology-lab',  color: '#FF6B35' },
+      { label: 'The Verge',        url: 'https://www.theverge.com/rss/index.xml',                    color: '#8B5CF6' },
     ],
   },
   {
@@ -46,7 +49,8 @@ const CATEGORIES = [
     color: '#FF6B35',
     feeds: [
       { label: 'Live Science',     url: 'https://www.livescience.com/feeds/all',                     color: '#FF6B35' },
-      { label: 'Ars Technica',     url: 'https://feeds.arstechnica.com/arstechnica/science',         color: '#FFD700' },
+      { label: 'Phys.org',         url: 'https://phys.org/rss-feed/',                                color: '#FFD700' },
+      { label: 'ScienceDaily',     url: 'https://www.sciencedaily.com/rss/all.xml',                  color: '#00D4FF' },
     ],
   },
   {
@@ -54,28 +58,13 @@ const CATEGORIES = [
     label: '🌍 World',
     color: '#FF3B3B',
     feeds: [
-      { label: 'Reuters',          url: 'https://feeds.reuters.com/Reuters/worldNews',               color: '#FF6B35' },
-      { label: 'BBC News',         url: 'https://feeds.bbci.co.uk/news/world/rss.xml',               color: '#00D4FF' },
-      { label: 'AP News',          url: 'https://feeds.apnews.com/rss/apf-topnews',                  color: '#FFD700' },
       { label: 'Al Jazeera',       url: 'https://www.aljazeera.com/xml/rss/all.xml',                 color: '#39FF14' },
+      { label: 'NPR News',         url: 'https://feeds.npr.org/1001/rss.xml',                        color: '#00D4FF' },
+      { label: 'Guardian World',   url: 'https://www.theguardian.com/world/rss',                     color: '#FFD700' },
+      { label: 'ABC News',         url: 'https://abcnews.go.com/abcnews/internationalheadlines',     color: '#FF6B35' },
     ],
   },
 ]
-
-function parseItems(data, feedMeta) {
-  return (data.items || []).slice(0, 8).map(item => ({
-    title:   item.title || 'Untitled',
-    link:    item.link || item.guid || '#',
-    pubDate: item.pubDate,
-    snippet: (item.description || item.content || '')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 220) + '…',
-    source:  feedMeta.label,
-    color:   feedMeta.color,
-  }))
-}
 
 function useCategoryFeed(category) {
   const [articles, setArticles] = useState([])
@@ -88,19 +77,23 @@ function useCategoryFeed(category) {
     try {
       const results = await Promise.allSettled(
         category.feeds.map(feed =>
-          fetch(`${PROXY}${encodeURIComponent(feed.url)}&count=8`)
-            .then(r => r.json())
-            .then(data => parseItems(data, feed))
+          fetchFeed(feed.url)
+            .then(items => formatArticles(items, feed))
         )
       )
-      const all = results
-        .filter(r => r.status === 'fulfilled')
+      const fulfilled = results.filter(r => r.status === 'fulfilled')
+      const all = fulfilled
         .flatMap(r => r.value)
         .sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate))
       setArticles(all)
-      if (all.length === 0) setError('Feed temporarily unavailable')
+      if (all.length === 0) {
+        const reasons = results
+          .filter(r => r.status === 'rejected')
+          .map(r => r.reason?.message || 'Unknown error')
+        setError(`Feed unavailable — tried multiple sources. ${reasons.length > 0 ? reasons[0] : ''}`)
+      }
     } catch {
-      setError('Network error')
+      setError('Network error — check your connection')
     } finally {
       setLoading(false)
     }

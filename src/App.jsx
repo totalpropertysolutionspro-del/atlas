@@ -15,6 +15,7 @@ import MarsPage from './pages/MarsPage'
 import UnknownPage from './pages/UnknownPage'
 import WorldIntelPage from './pages/WorldIntelPage'
 import LibraryPage from './pages/LibraryPage'
+import SolarSystemPage from './pages/SolarSystemPage'
 
 export default function App() {
   const [activePage, setActivePage] = useState('globe')
@@ -57,6 +58,7 @@ export default function App() {
       case 'unknown': return <UnknownPage onFocusGlobe={handleFocusOnGlobe} />
       case 'intel':   return <WorldIntelPage />
       case 'library': return <LibraryPage />
+      case 'solar':   return <SolarSystemPage />
       default:        return <GlobePage />
     }
   }

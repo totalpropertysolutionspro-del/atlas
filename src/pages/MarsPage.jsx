@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Orbit, RefreshCw } from 'lucide-react'
+import { NASA_API_KEY } from '../utils/api'
 
 const MARS_FACTS = [
   { label: 'Distance from Sun',  value: '227.9 million km',          icon: '☀️' },
@@ -17,17 +18,33 @@ export default function MarsPage() {
   const [loading, setLoading] = useState(true)
   const [solDate, setSolDate] = useState(null)
 
-  const fetchPhotos = () => {
+  const fetchPhotos = async () => {
     setLoading(true)
-    fetch('https://api.nasa.gov/mars-photos/api/v1/rovers/perseverance/latest_photos?api_key=DEMO_KEY')
-      .then(r => r.json())
-      .then(data => {
-        const p = data.latest_photos || []
-        setSolDate(p[0]?.sol)
-        setPhotos(p.slice(0, 9))
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
+    try {
+      // NASA Image & Video Library — search for recent Mars rover images
+      const queries = ['perseverance mars rover 2024', 'curiosity mars rover', 'mars surface rover']
+      for (const q of queries) {
+        const res = await fetch(`https://images-api.nasa.gov/search?q=${encodeURIComponent(q)}&media_type=image&page_size=12`)
+        if (!res.ok) continue
+        const data = await res.json()
+        const items = data.collection?.items || []
+        if (items.length > 0) {
+          const mapped = items.slice(0, 9).map((item, i) => ({
+            id: i,
+            img_src: item.links?.[0]?.href || '',
+            camera: { full_name: item.data?.[0]?.secondary_creator || item.data?.[0]?.center || 'NASA/JPL' },
+            earth_date: item.data?.[0]?.date_created?.split('T')[0] || '',
+          }))
+          setSolDate(null)
+          setPhotos(mapped)
+          setLoading(false)
+          return
+        }
+      }
+    } catch {
+      // silently fail
+    }
+    setLoading(false)
   }
 
   useEffect(() => { fetchPhotos() }, [])
@@ -54,8 +71,8 @@ export default function MarsPage() {
           borderRadius: 8, padding: '6px 12px', color: '#FF6B35', cursor: 'pointer',
           display: 'flex', alignItems: 'center', gap: 6, fontSize: 12,
         }}>
-          <RefreshCw size={12} />
-          Refresh
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          {loading ? 'Loading...' : 'Refresh'}
         </button>
       </div>
 
@@ -99,7 +116,7 @@ export default function MarsPage() {
       {/* Perseverance Photos */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <h2 style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', margin: 0 }}>
-          Perseverance Latest Photos{solDate != null && <span style={{ color: '#FF6B35', marginLeft: 8 }}>— Sol {solDate}</span>}
+          Mars Rover Photos{solDate != null && <span style={{ color: '#FF6B35', marginLeft: 8 }}>— Sol {solDate}</span>}
         </h2>
       </div>
       {loading ? (

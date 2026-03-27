@@ -35,27 +35,270 @@ const UAP_FACTS = [
   "The term 'UAP' replaced 'UFO' in all official US government documents specifically to reduce stigma and encourage military personnel to report encounters without career risk.",
 ]
 
-// Different alien types with different walk speeds and vertical positions
-const ALIEN_CONFIGS = [
-  { emoji: '👽', speed: 8,  bottomOffset: 120, size: 32, label: 'classic'  },
-  { emoji: '🛸', emoji2: '👾', speed: 12, bottomOffset: 140, size: 28, label: 'invader' },
-  { emoji: '👽', speed: 6,  bottomOffset: 100, size: 36, label: 'big'      },
+// CSS-based alien with walking legs
+function WalkingAlien({ walker, onClick }) {
+  const direction = walker.goRight ? 1 : -1
+  const bodyColor = walker.color
+  const eyeColor = walker.eyeColor
+
+  return (
+    <div
+      onClick={onClick}
+      title="Click me..."
+      style={{
+        position: 'fixed',
+        bottom: walker.bottomOffset,
+        [walker.goRight ? 'left' : 'right']: '-80px',
+        zIndex: 9998,
+        cursor: 'pointer',
+        userSelect: 'none',
+        animation: `${walker.goRight ? 'alien-march' : 'alien-march-left'} ${walker.duration}s ${walker.easing} forwards`,
+        filter: `drop-shadow(0 0 18px ${bodyColor})`,
+        transform: `scaleX(${direction})`,
+      }}
+    >
+      <div style={{
+        fontSize: walker.size,
+        position: 'relative',
+        animation: `alien-bounce ${0.4 + Math.random() * 0.3}s ease-in-out infinite`,
+      }}>
+        {/* Body */}
+        <div style={{
+          width: walker.size * 0.9,
+          height: walker.size * 1.1,
+          background: `radial-gradient(ellipse at 50% 30%, ${bodyColor}, ${bodyColor}88)`,
+          borderRadius: '50% 50% 40% 40%',
+          position: 'relative',
+          margin: '0 auto',
+        }}>
+          {/* Eyes */}
+          <div style={{
+            position: 'absolute',
+            top: '25%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            display: 'flex',
+            gap: walker.size * 0.12,
+          }}>
+            <div style={{
+              width: walker.size * 0.22,
+              height: walker.size * 0.28,
+              background: eyeColor,
+              borderRadius: '50%',
+              boxShadow: `0 0 8px ${eyeColor}`,
+              animation: `alien-blink ${3 + Math.random() * 4}s ease-in-out infinite`,
+            }}>
+              <div style={{
+                width: walker.size * 0.09,
+                height: walker.size * 0.09,
+                background: '#000',
+                borderRadius: '50%',
+                position: 'absolute',
+                top: '40%',
+                left: '35%',
+                animation: `alien-look ${2 + Math.random() * 3}s ease-in-out infinite`,
+              }} />
+            </div>
+            <div style={{
+              width: walker.size * 0.22,
+              height: walker.size * 0.28,
+              background: eyeColor,
+              borderRadius: '50%',
+              boxShadow: `0 0 8px ${eyeColor}`,
+              animation: `alien-blink ${3 + Math.random() * 4}s ease-in-out infinite`,
+            }}>
+              <div style={{
+                width: walker.size * 0.09,
+                height: walker.size * 0.09,
+                background: '#000',
+                borderRadius: '50%',
+                position: 'absolute',
+                top: '40%',
+                left: '35%',
+                animation: `alien-look ${2 + Math.random() * 3}s ease-in-out infinite`,
+              }} />
+            </div>
+          </div>
+          {/* Mouth */}
+          <div style={{
+            position: 'absolute',
+            bottom: '22%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: walker.size * 0.15,
+            height: walker.size * 0.06,
+            background: 'rgba(0,0,0,0.5)',
+            borderRadius: '0 0 50% 50%',
+          }} />
+          {/* Antennae */}
+          {walker.hasAntennae && (
+            <>
+              <div style={{
+                position: 'absolute',
+                top: -walker.size * 0.3,
+                left: '30%',
+                width: 2,
+                height: walker.size * 0.3,
+                background: bodyColor,
+                transformOrigin: 'bottom',
+                animation: `antenna-wave ${0.8 + Math.random() * 0.4}s ease-in-out infinite alternate`,
+              }}>
+                <div style={{
+                  width: walker.size * 0.12,
+                  height: walker.size * 0.12,
+                  borderRadius: '50%',
+                  background: eyeColor,
+                  boxShadow: `0 0 6px ${eyeColor}`,
+                  position: 'absolute',
+                  top: -walker.size * 0.06,
+                  left: -walker.size * 0.04,
+                }} />
+              </div>
+              <div style={{
+                position: 'absolute',
+                top: -walker.size * 0.25,
+                right: '30%',
+                width: 2,
+                height: walker.size * 0.25,
+                background: bodyColor,
+                transformOrigin: 'bottom',
+                animation: `antenna-wave ${0.9 + Math.random() * 0.3}s ease-in-out infinite alternate-reverse`,
+              }}>
+                <div style={{
+                  width: walker.size * 0.1,
+                  height: walker.size * 0.1,
+                  borderRadius: '50%',
+                  background: eyeColor,
+                  boxShadow: `0 0 6px ${eyeColor}`,
+                  position: 'absolute',
+                  top: -walker.size * 0.05,
+                  left: -walker.size * 0.03,
+                }} />
+              </div>
+            </>
+          )}
+        </div>
+        {/* Legs */}
+        <div style={{
+          display: 'flex',
+          justifyContent: 'center',
+          gap: walker.size * 0.15,
+          marginTop: -2,
+        }}>
+          <div style={{
+            width: walker.size * 0.12,
+            height: walker.size * 0.45,
+            background: `linear-gradient(${bodyColor}cc, ${bodyColor}44)`,
+            borderRadius: '3px 3px 8px 8px',
+            transformOrigin: 'top',
+            animation: `leg-walk-left ${0.35 + Math.random() * 0.1}s ease-in-out infinite`,
+          }} />
+          <div style={{
+            width: walker.size * 0.12,
+            height: walker.size * 0.45,
+            background: `linear-gradient(${bodyColor}cc, ${bodyColor}44)`,
+            borderRadius: '3px 3px 8px 8px',
+            transformOrigin: 'top',
+            animation: `leg-walk-right ${0.35 + Math.random() * 0.1}s ease-in-out infinite`,
+          }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Animated UFO with beam
+function AnimatedUfo({ config }) {
+  return (
+    <div style={{
+      position: 'fixed',
+      fontSize: config.size || 30,
+      zIndex: 9998,
+      animation: `${config.path} ${config.duration}s ${config.easing} forwards`,
+      pointerEvents: 'none',
+      userSelect: 'none',
+      filter: `drop-shadow(0 0 20px rgba(0,212,255,0.95))`,
+    }}>
+      <div style={{ position: 'relative' }}>
+        <div style={{ animation: `ufo-wobble ${1 + Math.random()}s ease-in-out infinite` }}>
+          🛸
+        </div>
+        {/* Light beam underneath */}
+        {config.showBeam && (
+          <div style={{
+            position: 'absolute',
+            top: '80%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 0,
+            height: 0,
+            borderLeft: '12px solid transparent',
+            borderRight: '12px solid transparent',
+            borderTop: '40px solid rgba(0,212,255,0.15)',
+            animation: 'beam-pulse 1.5s ease-in-out infinite',
+          }} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Shooting star
+function ShootingStar({ config }) {
+  return (
+    <div style={{
+      position: 'fixed',
+      top: config.startY,
+      left: config.startX,
+      zIndex: 9997,
+      pointerEvents: 'none',
+      animation: `shooting-star ${config.duration}s linear forwards`,
+      opacity: 0,
+    }}>
+      <div style={{
+        width: 3,
+        height: 3,
+        borderRadius: '50%',
+        background: '#fff',
+        boxShadow: '0 0 6px #fff, 0 0 12px rgba(255,255,255,0.5)',
+      }}>
+        <div style={{
+          position: 'absolute',
+          top: 1,
+          right: 3,
+          width: config.tailLength || 30,
+          height: 1,
+          background: 'linear-gradient(90deg, rgba(255,255,255,0.6), transparent)',
+          transform: `rotate(${config.angle || 35}deg)`,
+          transformOrigin: 'left center',
+        }} />
+      </div>
+    </div>
+  )
+}
+
+const ALIEN_COLORS = [
+  { body: '#39FF14', eye: '#fff', name: 'green' },
+  { body: '#00D4FF', eye: '#FFD700', name: 'blue' },
+  { body: '#8B5CF6', eye: '#39FF14', name: 'purple' },
+  { body: '#FFD700', eye: '#FF3B3B', name: 'gold' },
+  { body: '#FF6B35', eye: '#00D4FF', name: 'orange' },
 ]
 
-export default function EasterEggs() {
-  const [walkers,   setWalkers]   = useState([])      // walking aliens
-  const [ufo,       setUfo]       = useState(false)
-  const [rocket,    setRocket]    = useState(null)
-  const [watermark, setWatermark] = useState(null)
-  const [toast,     setToast]     = useState(null)
+const UFO_PATHS = ['ufo-bezier', 'ufo-bezier-2', 'ufo-bezier-3']
+const EASINGS = ['linear', 'ease-in-out', 'ease-out']
 
-  const ufoTimer       = useRef(null)
-  const rocketTimer    = useRef(null)
-  const watermarkTimer = useRef(null)
-  const toastTimer     = useRef(null)
-  const walkerTimer    = useRef(null)
-  const lastFactIdx    = useRef(-1)
-  const walkerIdRef    = useRef(0)
+export default function EasterEggs() {
+  const [walkers, setWalkers] = useState([])
+  const [ufos, setUfos] = useState([])
+  const [rocket, setRocket] = useState(null)
+  const [watermark, setWatermark] = useState(null)
+  const [toast, setToast] = useState(null)
+  const [stars, setStars] = useState([])
+
+  const toastTimer = useRef(null)
+  const walkerIdRef = useRef(0)
+  const lastFactIdx = useRef(-1)
 
   const getRandomFact = () => {
     let idx
@@ -73,70 +316,93 @@ export default function EasterEggs() {
   }
 
   const spawnWalker = () => {
-    const config = ALIEN_CONFIGS[Math.floor(Math.random() * ALIEN_CONFIGS.length)]
+    const colorSet = ALIEN_COLORS[Math.floor(Math.random() * ALIEN_COLORS.length)]
     const id = ++walkerIdRef.current
-    const duration = config.speed + Math.random() * 4  // seconds
+    const goRight = Math.random() > 0.35
+    const size = 28 + Math.floor(Math.random() * 22)
+    const duration = 10 + Math.random() * 12
+    const easing = EASINGS[Math.floor(Math.random() * EASINGS.length)]
 
-    setWalkers(prev => [...prev, { id, ...config, duration, key: id }])
+    const walker = {
+      id, key: id,
+      size,
+      duration,
+      easing,
+      goRight,
+      bottomOffset: 80 + Math.floor(Math.random() * 80),
+      color: colorSet.body,
+      eyeColor: colorSet.eye,
+      hasAntennae: Math.random() > 0.4,
+    }
 
-    // Remove walker after it finishes walking
-    setTimeout(() => {
-      setWalkers(prev => prev.filter(w => w.id !== id))
-    }, (duration + 0.5) * 1000)
+    setWalkers(prev => [...prev, walker])
+    setTimeout(() => setWalkers(prev => prev.filter(w => w.id !== id)), (duration + 1) * 1000)
   }
 
-  const scheduleWalker = () => {
-    const delay = 25000 + Math.random() * 20000
-    walkerTimer.current = setTimeout(() => {
-      spawnWalker()
-      scheduleWalker()
-    }, delay)
+  const spawnUfo = () => {
+    const id = Date.now()
+    const path = UFO_PATHS[Math.floor(Math.random() * UFO_PATHS.length)]
+    const duration = 5 + Math.random() * 5
+    const easing = Math.random() > 0.5 ? 'ease-in-out' : 'linear'
+    const size = 24 + Math.floor(Math.random() * 16)
+    const showBeam = Math.random() > 0.5
+
+    setUfos(prev => [...prev, { id, path, duration, easing, size, showBeam }])
+    setTimeout(() => setUfos(prev => prev.filter(u => u.id !== id)), (duration + 1) * 1000)
   }
 
-  const scheduleUfo = () => {
-    ufoTimer.current = setTimeout(() => {
-      setUfo(true)
-      setTimeout(() => setUfo(false), 7000)
-      scheduleUfo()
-    }, 60000 + Math.random() * 20000)
+  const spawnRocket = () => {
+    const left = `${15 + Math.random() * 70}%`
+    setRocket({ left })
+    setTimeout(() => setRocket(null), 4500)
   }
 
-  const scheduleRocket = () => {
-    rocketTimer.current = setTimeout(() => {
-      const left = `${20 + Math.random() * 60}%`
-      setRocket({ left })
-      setTimeout(() => setRocket(null), 4500)
-      scheduleRocket()
-    }, 90000 + Math.random() * 30000)
+  const spawnStar = () => {
+    const id = Date.now()
+    const star = {
+      id,
+      startX: `${Math.random() * 80}%`,
+      startY: `${Math.random() * 40}%`,
+      duration: 0.6 + Math.random() * 0.8,
+      tailLength: 20 + Math.random() * 40,
+      angle: 25 + Math.random() * 30,
+    }
+    setStars(prev => [...prev, star])
+    setTimeout(() => setStars(prev => prev.filter(s => s.id !== id)), (star.duration + 0.5) * 1000)
   }
 
-  const scheduleWatermark = () => {
-    watermarkTimer.current = setTimeout(() => {
-      const x = 15 + Math.random() * 65
-      const y = 15 + Math.random() * 65
-      setWatermark({ x, y })
-      setTimeout(() => setWatermark(null), 9000)
-      scheduleWatermark()
-    }, 50000 + Math.random() * 60000)
+  const spawnWatermark = () => {
+    const x = 15 + Math.random() * 65
+    const y = 15 + Math.random() * 65
+    setWatermark({ x, y })
+    setTimeout(() => setWatermark(null), 9000)
   }
 
   useEffect(() => {
-    scheduleWalker()
-    scheduleUfo()
-    scheduleRocket()
-    scheduleWatermark()
-    return () => {
-      clearTimeout(walkerTimer.current)
-      clearTimeout(ufoTimer.current)
-      clearTimeout(rocketTimer.current)
-      clearTimeout(watermarkTimer.current)
-      clearTimeout(toastTimer.current)
+    // More frequent & varied spawning with randomized intervals
+    const scheduleNext = (fn, minMs, maxMs) => {
+      const delay = minMs + Math.random() * (maxMs - minMs)
+      const timer = setTimeout(() => { fn(); scheduleNext(fn, minMs, maxMs) }, delay)
+      return timer
     }
+
+    const timers = [
+      scheduleNext(spawnWalker, 12000, 30000),     // aliens every 12-30s
+      scheduleNext(spawnUfo, 35000, 75000),         // UFO every 35-75s
+      scheduleNext(spawnRocket, 60000, 120000),     // rocket every 60-120s
+      scheduleNext(spawnWatermark, 45000, 90000),   // watermark every 45-90s
+      scheduleNext(spawnStar, 8000, 20000),         // shooting star every 8-20s
+    ]
+
+    // Spawn first alien quickly so users see it
+    setTimeout(spawnWalker, 5000 + Math.random() * 5000)
+
+    return () => timers.forEach(t => clearTimeout(t))
   }, [])
 
   return (
     <>
-      {/* Alien face watermark — very faint background */}
+      {/* Alien face watermark */}
       {watermark && (
         <div style={{
           position: 'fixed',
@@ -152,46 +418,26 @@ export default function EasterEggs() {
         }}>👽</div>
       )}
 
-      {/* Walking aliens — march across the bottom */}
+      {/* Walking aliens with legs */}
       {walkers.map(walker => (
-        <div
+        <WalkingAlien
           key={walker.key}
+          walker={walker}
           onClick={() => handleAlienClick(walker.id)}
-          title="Click me..."
-          style={{
-            position: 'fixed',
-            bottom: walker.bottomOffset,
-            left: '-70px',
-            zIndex: 9998,
-            cursor: 'pointer',
-            userSelect: 'none',
-            animation: `alien-march ${walker.duration}s linear forwards`,
-            filter: 'drop-shadow(0 0 14px rgba(57,255,20,0.9))',
-          }}
-        >
-          <div style={{
-            fontSize: walker.size,
-            animation: `alien-bob ${0.5 + Math.random() * 0.3}s ease-in-out infinite`,
-          }}>
-            {walker.emoji}
-          </div>
-        </div>
+        />
       ))}
 
-      {/* UFO flyby — wavy bezier curve path */}
-      {ufo && (
-        <div style={{
-          position: 'fixed',
-          fontSize: 30,
-          zIndex: 9998,
-          animation: 'ufo-bezier 7s ease-in-out forwards',
-          pointerEvents: 'none',
-          userSelect: 'none',
-          filter: 'drop-shadow(0 0 14px rgba(0,212,255,0.9))',
-        }}>🛸</div>
-      )}
+      {/* UFO flybys */}
+      {ufos.map(ufo => (
+        <AnimatedUfo key={ufo.id} config={ufo} />
+      ))}
 
-      {/* Rocket launch from bottom */}
+      {/* Shooting stars */}
+      {stars.map(star => (
+        <ShootingStar key={star.id} config={star} />
+      ))}
+
+      {/* Rocket launch */}
       {rocket && (
         <div style={{
           position: 'fixed',

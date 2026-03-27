@@ -1,15 +1,23 @@
 import { useState } from 'react'
-import { Bookmark, ExternalLink, Trash2, CheckCircle, Circle, BookOpen } from 'lucide-react'
+import { Bookmark, ExternalLink, Trash2, CheckCircle, Circle, BookOpen, Search, Download } from 'lucide-react'
 import { useBookmarks } from '../hooks/useBookmarks'
 
 export default function LibraryPage() {
   const { saved, remove, markRead } = useBookmarks()
   const [filter, setFilter] = useState('all')    // 'all' | 'unread' | 'read'
   const [selectedArticle, setSelectedArticle] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
 
   const filtered = saved.filter(a => {
-    if (filter === 'unread') return !a.read
-    if (filter === 'read') return a.read
+    if (filter === 'unread' && a.read) return false
+    if (filter === 'read' && !a.read) return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase()
+      const matchTitle   = (a.title || '').toLowerCase().includes(q)
+      const matchSource  = (a.source || '').toLowerCase().includes(q)
+      const matchSnippet = (a.snippet || '').toLowerCase().includes(q)
+      if (!matchTitle && !matchSource && !matchSnippet) return false
+    }
     return true
   })
 
@@ -18,6 +26,19 @@ export default function LibraryPage() {
   const openArticle = (article) => {
     setSelectedArticle(article)
     if (!article.read) markRead(article.link)
+  }
+
+  const exportLibrary = () => {
+    const json = JSON.stringify(saved, null, 2)
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `atlas-library-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -35,9 +56,46 @@ export default function LibraryPage() {
             Library
           </h1>
         </div>
-        <div style={{ fontSize: 10, color: 'rgba(255,215,0,0.6)', background: 'rgba(255,215,0,0.06)', border: '1px solid rgba(255,215,0,0.2)', borderRadius: 6, padding: '4px 10px', letterSpacing: '0.1em' }}>
-          {saved.length} saved · {unreadCount} unread
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            onClick={exportLibrary}
+            disabled={saved.length === 0}
+            title="Export library as JSON"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              background: saved.length > 0 ? 'rgba(0,212,255,0.08)' : 'rgba(255,255,255,0.03)',
+              border: `1px solid ${saved.length > 0 ? 'rgba(0,212,255,0.25)' : 'rgba(255,255,255,0.08)'}`,
+              borderRadius: 8, padding: '5px 12px',
+              color: saved.length > 0 ? '#00D4FF' : 'rgba(255,255,255,0.2)',
+              cursor: saved.length > 0 ? 'pointer' : 'default',
+              fontSize: 10, fontWeight: 700, letterSpacing: '0.08em',
+              fontFamily: 'Space Grotesk, sans-serif', transition: 'all 0.2s',
+            }}
+          >
+            <Download size={12} />
+            EXPORT
+          </button>
+          <div style={{ fontSize: 10, color: 'rgba(255,215,0,0.6)', background: 'rgba(255,215,0,0.06)', border: '1px solid rgba(255,215,0,0.2)', borderRadius: 6, padding: '4px 10px', letterSpacing: '0.1em' }}>
+            {saved.length} saved · {unreadCount} unread
+          </div>
         </div>
+      </div>
+
+      {/* Search bar */}
+      <div style={{ position: 'relative', marginBottom: 16 }}>
+        <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,215,0,0.4)', pointerEvents: 'none' }} />
+        <input
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          placeholder="Search by title, source, or snippet..."
+          style={{
+            width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,215,0,0.15)',
+            borderRadius: 10, padding: '10px 12px 10px 36px', color: '#fff', fontSize: 12,
+            fontFamily: 'Space Grotesk, sans-serif', outline: 'none', transition: 'border-color 0.2s',
+          }}
+          onFocus={e => e.target.style.borderColor = 'rgba(255,215,0,0.4)'}
+          onBlur={e => e.target.style.borderColor = 'rgba(255,215,0,0.15)'}
+        />
       </div>
 
       {/* Filter tabs */}
@@ -64,7 +122,9 @@ export default function LibraryPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 40 }}>
-          <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>No {filter} articles.</p>
+          <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>
+            {searchQuery.trim() ? `No results for "${searchQuery}"` : `No ${filter} articles.`}
+          </p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

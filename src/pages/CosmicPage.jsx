@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Telescope, RefreshCw, Sun, Zap, Moon, Star } from 'lucide-react'
+import { NASA_API_KEY } from '../utils/api'
 
 function StatCard({ icon: Icon, label, value, unit, color }) {
   return (
@@ -29,6 +30,7 @@ export default function CosmicPage() {
   const [launches, setLaunches] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdate, setLastUpdate] = useState(null)
+  const [errors, setErrors] = useState({})
 
   const fetchData = () => {
     setLoading(true)
@@ -42,30 +44,34 @@ export default function CosmicPage() {
         setLastUpdate(new Date())
         setLoading(false)
       })
-      .catch(() => setLoading(false))
+      .catch(() => {
+        setErrors(prev => ({ ...prev, solar: 'Solar wind data unavailable' }))
+        setLoading(false)
+      })
 
     // NASA APOD
-    fetch('https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY')
-      .then(r => r.json())
+    fetch(`https://api.nasa.gov/planetary/apod?api_key=${NASA_API_KEY}`)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
       .then(data => setApod(data))
-      .catch(() => {})
+      .catch(() => setErrors(prev => ({ ...prev, apod: 'APOD unavailable' })))
 
     // NASA NEO
     const today = new Date().toISOString().split('T')[0]
-    fetch(`https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&api_key=DEMO_KEY`)
+    fetch(`https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&api_key=${NASA_API_KEY}`)
       .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
       .then(data => {
         const allNeo = Object.values(data.near_earth_objects || {}).flat()
         const hazardous = allNeo.filter(n => n.is_potentially_hazardous_asteroid)
         setNeo({ total: allNeo.length, hazardous: hazardous.length, closest: allNeo.sort((a, b) => parseFloat(a.close_approach_data[0]?.miss_distance?.kilometers) - parseFloat(b.close_approach_data[0]?.miss_distance?.kilometers))[0] })
       })
-      .catch(() => {})
+      .catch(() => setErrors(prev => ({ ...prev, neo: 'NEO data unavailable' })))
 
     // Upcoming launches
     fetch('https://fdo.rocketlaunch.live/json/launches/next/5')
       .then(r => r.json())
       .then(data => setLaunches(data.result || []))
-      .catch(() => {})
+      .catch(() => setErrors(prev => ({ ...prev, launches: 'Launch data unavailable' })))
   }
 
   useEffect(() => { fetchData() }, [])
@@ -82,7 +88,7 @@ export default function CosmicPage() {
           onClick={fetchData}
           style={{ background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, padding: '6px 12px', color: '#8B5CF6', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
         >
-          <RefreshCw size={12} />
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Fetching...' : 'Refresh'}
         </button>
       </div>

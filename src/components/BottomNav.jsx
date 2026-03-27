@@ -1,10 +1,11 @@
-import { Globe, Radio, Activity, Telescope, Eye, Newspaper, Moon, Orbit, BookMarked } from 'lucide-react'
+import { Globe, Radio, Activity, Telescope, Eye, Newspaper, Moon, Orbit, BookMarked, Sun } from 'lucide-react'
 
 const NAV_ITEMS = [
   { id: 'globe',   icon: Globe,       label: 'Globe',   color: '#00D4FF' },
   { id: 'live',    icon: Radio,       label: 'Live',    color: '#FF3B3B' },
   { id: 'quakes',  icon: Activity,    label: 'Quakes',  color: '#FFD700' },
   { id: 'cosmic',  icon: Telescope,   label: 'Cosmic',  color: '#8B5CF6' },
+  { id: 'solar',   icon: Sun,         label: 'Planets', color: '#FFD700' },
   { id: 'moon',    icon: Moon,        label: 'Moon',    color: '#C8D6E5' },
   { id: 'mars',    icon: Orbit,       label: 'Mars',    color: '#FF6B35' },
   { id: 'unknown', icon: Eye,         label: 'UAP',     color: '#39FF14' },

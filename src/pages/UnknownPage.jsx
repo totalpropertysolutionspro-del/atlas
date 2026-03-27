@@ -1,52 +1,233 @@
 import { useState, useEffect, useRef } from 'react'
-import { AlertTriangle, MapPin, ExternalLink, Bookmark, BookmarkCheck, RefreshCw, Trash2, Save } from 'lucide-react'
+import { AlertTriangle, MapPin, ExternalLink, Bookmark, BookmarkCheck, RefreshCw, Trash2, Save, Search, Download, Edit3, X, Tag } from 'lucide-react'
 import { useBookmarks } from '../hooks/useBookmarks'
+import { fetchFeed } from '../utils/fetchRSS'
 
 const RESEARCH_KEY = 'atlas_research_notes'
 
 function ResearchBoard() {
-  const [notes, setNotes]   = useState(() => JSON.parse(localStorage.getItem(RESEARCH_KEY) || '[]'))
-  const [draft, setDraft]   = useState('')
-  const [title, setTitle]   = useState('')
+  const [notes, setNotes]       = useState(() => JSON.parse(localStorage.getItem(RESEARCH_KEY) || '[]'))
+  const [draft, setDraft]       = useState('')
+  const [title, setTitle]       = useState('')
+  const [tagsInput, setTagsInput] = useState('')
+  const [editingId, setEditingId] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [activeTag, setActiveTag]     = useState(null)
   const textRef = useRef(null)
+
+  const persist = (updated) => {
+    setNotes(updated)
+    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
+  }
 
   const save = () => {
     if (!draft.trim()) return
-    const note = {
-      id:      Date.now(),
-      title:   title.trim() || `Note ${new Date().toLocaleTimeString()}`,
-      body:    draft.trim(),
-      created: new Date().toISOString(),
+    const tags = tagsInput.split(',').map(t => t.trim()).filter(Boolean)
+    if (editingId) {
+      const updated = notes.map(n => n.id === editingId ? { ...n, title: title.trim() || n.title, body: draft.trim(), tags } : n)
+      persist(updated)
+      setEditingId(null)
+    } else {
+      const note = {
+        id:      Date.now(),
+        title:   title.trim() || `Note ${new Date().toLocaleTimeString()}`,
+        body:    draft.trim(),
+        tags,
+        created: new Date().toISOString(),
+      }
+      persist([note, ...notes])
     }
-    const updated = [note, ...notes]
-    setNotes(updated)
-    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
     setDraft('')
     setTitle('')
+    setTagsInput('')
     textRef.current?.focus()
   }
 
+  const startEdit = (note) => {
+    setEditingId(note.id)
+    setTitle(note.title)
+    setDraft(note.body)
+    setTagsInput((note.tags || []).join(', '))
+    textRef.current?.focus()
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setDraft('')
+    setTitle('')
+    setTagsInput('')
+  }
+
   const remove = (id) => {
-    const updated = notes.filter(n => n.id !== id)
-    setNotes(updated)
-    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
+    if (!window.confirm('Are you sure you want to delete this note?')) return
+    persist(notes.filter(n => n.id !== id))
+    if (editingId === id) cancelEdit()
   }
 
   const handleKey = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save() }
   }
 
+  const exportNotes = (format) => {
+    let content, mime, ext
+    if (format === 'json') {
+      content = JSON.stringify(notes, null, 2)
+      mime = 'application/json'
+      ext = 'json'
+    } else {
+      content = notes.map(n =>
+        `# ${n.title}\n\n**Date:** ${new Date(n.created).toLocaleDateString()}${(n.tags || []).length ? `  \n**Tags:** ${n.tags.join(', ')}` : ''}\n\n${n.body}\n\n---\n`
+      ).join('\n')
+      mime = 'text/markdown'
+      ext = 'md'
+    }
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `atlas-research-${new Date().toISOString().slice(0, 10)}.${ext}`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  // Collect all unique tags
+  const allTags = [...new Set(notes.flatMap(n => n.tags || []))]
+
+  // Filter notes
+  const filtered = notes.filter(n => {
+    if (activeTag && !(n.tags || []).includes(activeTag)) return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase()
+      const matchTitle = (n.title || '').toLowerCase().includes(q)
+      const matchBody  = (n.body || '').toLowerCase().includes(q)
+      const matchTags  = (n.tags || []).some(t => t.toLowerCase().includes(q))
+      if (!matchTitle && !matchBody && !matchTags) return false
+    }
+    return true
+  })
+
   return (
     <div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 20, lineHeight: 1.6 }}>
-        Private research board — notes are saved locally in your browser. Use Ctrl+Enter to save quickly.
-      </p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: 0, lineHeight: 1.6 }}>
+          Private research board — notes are saved locally. Ctrl+Enter to save.
+        </p>
+        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          <button
+            onClick={() => exportNotes('md')}
+            disabled={notes.length === 0}
+            title="Export as Markdown"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4,
+              background: notes.length > 0 ? 'rgba(0,212,255,0.08)' : 'rgba(255,255,255,0.03)',
+              border: `1px solid ${notes.length > 0 ? 'rgba(0,212,255,0.25)' : 'rgba(255,255,255,0.08)'}`,
+              borderRadius: 6, padding: '4px 10px',
+              color: notes.length > 0 ? '#00D4FF' : 'rgba(255,255,255,0.2)',
+              cursor: notes.length > 0 ? 'pointer' : 'default',
+              fontSize: 9, fontWeight: 700, letterSpacing: '0.08em',
+              fontFamily: 'Space Grotesk, sans-serif', transition: 'all 0.2s',
+            }}
+          >
+            <Download size={10} />
+            MD
+          </button>
+          <button
+            onClick={() => exportNotes('json')}
+            disabled={notes.length === 0}
+            title="Export as JSON"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4,
+              background: notes.length > 0 ? 'rgba(0,212,255,0.08)' : 'rgba(255,255,255,0.03)',
+              border: `1px solid ${notes.length > 0 ? 'rgba(0,212,255,0.25)' : 'rgba(255,255,255,0.08)'}`,
+              borderRadius: 6, padding: '4px 10px',
+              color: notes.length > 0 ? '#00D4FF' : 'rgba(255,255,255,0.2)',
+              cursor: notes.length > 0 ? 'pointer' : 'default',
+              fontSize: 9, fontWeight: 700, letterSpacing: '0.08em',
+              fontFamily: 'Space Grotesk, sans-serif', transition: 'all 0.2s',
+            }}
+          >
+            <Download size={10} />
+            JSON
+          </button>
+        </div>
+      </div>
+
+      {/* Search bar */}
+      <div style={{ position: 'relative', marginBottom: 14 }}>
+        <Search size={13} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(57,255,20,0.4)', pointerEvents: 'none' }} />
+        <input
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          placeholder="Search notes by title, body, or tags..."
+          style={{
+            width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(57,255,20,0.15)',
+            borderRadius: 10, padding: '9px 12px 9px 34px', color: '#fff', fontSize: 12,
+            fontFamily: 'Space Grotesk, sans-serif', outline: 'none', transition: 'border-color 0.2s',
+          }}
+          onFocus={e => e.target.style.borderColor = 'rgba(57,255,20,0.4)'}
+          onBlur={e => e.target.style.borderColor = 'rgba(57,255,20,0.15)'}
+        />
+      </div>
+
+      {/* Tag filter pills */}
+      {allTags.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
+          <button
+            onClick={() => setActiveTag(null)}
+            style={{
+              padding: '3px 10px', borderRadius: 20, fontSize: 10, cursor: 'pointer', transition: 'all 0.2s',
+              background: activeTag === null ? 'rgba(57,255,20,0.2)' : 'rgba(255,255,255,0.04)',
+              border: activeTag === null ? '1px solid rgba(57,255,20,0.5)' : '1px solid rgba(255,255,255,0.08)',
+              color: activeTag === null ? '#39FF14' : 'rgba(255,255,255,0.5)',
+              fontFamily: 'Space Grotesk, sans-serif',
+            }}
+          >All</button>
+          {allTags.map(tag => (
+            <button
+              key={tag}
+              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 4,
+                padding: '3px 10px', borderRadius: 20, fontSize: 10, cursor: 'pointer', transition: 'all 0.2s',
+                background: activeTag === tag ? 'rgba(0,212,255,0.2)' : 'rgba(255,255,255,0.04)',
+                border: activeTag === tag ? '1px solid rgba(0,212,255,0.5)' : '1px solid rgba(255,255,255,0.08)',
+                color: activeTag === tag ? '#00D4FF' : 'rgba(255,255,255,0.5)',
+                fontFamily: 'Space Grotesk, sans-serif',
+              }}
+            >
+              <Tag size={9} />
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Input area */}
       <div style={{
-        background: 'rgba(57,255,20,0.04)', border: '1px solid rgba(57,255,20,0.15)',
+        background: editingId ? 'rgba(0,212,255,0.04)' : 'rgba(57,255,20,0.04)',
+        border: `1px solid ${editingId ? 'rgba(0,212,255,0.2)' : 'rgba(57,255,20,0.15)'}`,
         borderRadius: 12, padding: 16, marginBottom: 24,
       }}>
+        {editingId && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#00D4FF', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+              EDITING NOTE
+            </span>
+            <button
+              onClick={cancelEdit}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none',
+                cursor: 'pointer', color: 'rgba(255,255,255,0.4)', fontSize: 10,
+                fontFamily: 'Space Grotesk, sans-serif',
+              }}
+            >
+              <X size={11} />
+              Cancel
+            </button>
+          </div>
+        )}
         <input
           value={title}
           onChange={e => setTitle(e.target.value)}
@@ -56,7 +237,19 @@ function ResearchBoard() {
             borderRadius: 8, padding: '8px 12px', color: '#fff', fontSize: 12,
             fontFamily: 'Space Grotesk, sans-serif', outline: 'none', marginBottom: 10,
           }}
-          onFocus={e => e.target.style.borderColor = 'rgba(57,255,20,0.4)'}
+          onFocus={e => e.target.style.borderColor = editingId ? 'rgba(0,212,255,0.4)' : 'rgba(57,255,20,0.4)'}
+          onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
+        />
+        <input
+          value={tagsInput}
+          onChange={e => setTagsInput(e.target.value)}
+          placeholder="Tags (comma-separated, e.g. uap, crash-retrieval, whistleblower)..."
+          style={{
+            width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 8, padding: '8px 12px', color: '#fff', fontSize: 12,
+            fontFamily: 'Space Grotesk, sans-serif', outline: 'none', marginBottom: 10,
+          }}
+          onFocus={e => e.target.style.borderColor = editingId ? 'rgba(0,212,255,0.4)' : 'rgba(57,255,20,0.4)'}
           onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
         />
         <textarea
@@ -71,7 +264,7 @@ function ResearchBoard() {
             borderRadius: 8, padding: '10px 12px', color: '#fff', fontSize: 12, resize: 'vertical',
             fontFamily: 'Space Grotesk, sans-serif', outline: 'none', lineHeight: 1.7,
           }}
-          onFocus={e => e.target.style.borderColor = 'rgba(57,255,20,0.4)'}
+          onFocus={e => e.target.style.borderColor = editingId ? 'rgba(0,212,255,0.4)' : 'rgba(57,255,20,0.4)'}
           onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.08)'}
         />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
@@ -81,15 +274,16 @@ function ResearchBoard() {
             disabled={!draft.trim()}
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
-              background: draft.trim() ? 'rgba(57,255,20,0.15)' : 'rgba(255,255,255,0.04)',
-              border: `1px solid ${draft.trim() ? 'rgba(57,255,20,0.4)' : 'rgba(255,255,255,0.08)'}`,
-              borderRadius: 8, padding: '7px 16px', color: draft.trim() ? '#39FF14' : 'rgba(255,255,255,0.3)',
+              background: draft.trim() ? (editingId ? 'rgba(0,212,255,0.15)' : 'rgba(57,255,20,0.15)') : 'rgba(255,255,255,0.04)',
+              border: `1px solid ${draft.trim() ? (editingId ? 'rgba(0,212,255,0.4)' : 'rgba(57,255,20,0.4)') : 'rgba(255,255,255,0.08)'}`,
+              borderRadius: 8, padding: '7px 16px',
+              color: draft.trim() ? (editingId ? '#00D4FF' : '#39FF14') : 'rgba(255,255,255,0.3)',
               cursor: draft.trim() ? 'pointer' : 'default', fontSize: 12, fontWeight: 600,
               fontFamily: 'Space Grotesk, sans-serif', transition: 'all 0.2s',
             }}
           >
             <Save size={13} />
-            Save Note
+            {editingId ? 'Update Note' : 'Save Note'}
           </button>
         </div>
       </div>
@@ -99,18 +293,25 @@ function ResearchBoard() {
         <div style={{ textAlign: 'center', padding: '40px 20px', color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>
           No notes yet. Start documenting your research above.
         </div>
+      ) : filtered.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '30px 20px', color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>
+          No notes match your {activeTag ? `tag "${activeTag}"` : 'search'}.
+        </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {notes.map((note, i) => (
+          {filtered.map((note, i) => (
             <div
               key={note.id}
               className="hud-card"
               style={{
-                background: 'rgba(57,255,20,0.02)', border: '1px solid rgba(57,255,20,0.12)',
-                borderLeft: '3px solid rgba(57,255,20,0.4)',
+                background: editingId === note.id ? 'rgba(0,212,255,0.04)' : 'rgba(57,255,20,0.02)',
+                border: `1px solid ${editingId === note.id ? 'rgba(0,212,255,0.25)' : 'rgba(57,255,20,0.12)'}`,
+                borderLeft: `3px solid ${editingId === note.id ? 'rgba(0,212,255,0.6)' : 'rgba(57,255,20,0.4)'}`,
                 borderRadius: 10, padding: '14px 16px',
                 animation: `float-in 0.3s ease ${i * 0.03}s both`,
+                cursor: 'pointer', transition: 'all 0.2s',
               }}
+              onClick={() => startEdit(note)}
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, color: '#39FF14' }}>{note.title}</div>
@@ -119,7 +320,17 @@ function ResearchBoard() {
                     {new Date(note.created).toLocaleDateString()}
                   </span>
                   <button
-                    onClick={() => remove(note.id)}
+                    onClick={e => { e.stopPropagation(); startEdit(note) }}
+                    title="Edit note"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,212,255,0.4)', display: 'flex', padding: 2 }}
+                    onMouseEnter={e => e.currentTarget.style.color = '#00D4FF'}
+                    onMouseLeave={e => e.currentTarget.style.color = 'rgba(0,212,255,0.4)'}
+                  >
+                    <Edit3 size={12} />
+                  </button>
+                  <button
+                    onClick={e => { e.stopPropagation(); remove(note.id) }}
+                    title="Delete note"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,59,59,0.4)', display: 'flex', padding: 2 }}
                     onMouseEnter={e => e.currentTarget.style.color = '#FF3B3B'}
                     onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,59,59,0.4)'}
@@ -128,6 +339,21 @@ function ResearchBoard() {
                   </button>
                 </div>
               </div>
+              {(note.tags || []).length > 0 && (
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {note.tags.map(tag => (
+                    <span
+                      key={tag}
+                      onClick={e => { e.stopPropagation(); setActiveTag(activeTag === tag ? null : tag) }}
+                      style={{
+                        fontSize: 9, color: '#00D4FF', background: 'rgba(0,212,255,0.1)',
+                        border: '1px solid rgba(0,212,255,0.2)', borderRadius: 4,
+                        padding: '1px 6px', letterSpacing: '0.05em', cursor: 'pointer',
+                      }}
+                    >{tag}</span>
+                  ))}
+                </div>
+              )}
               <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>
                 {note.body}
               </p>
@@ -305,8 +531,6 @@ const SHAPE_COLORS = {
 }
 
 // ── UAP News Feed ─────────────────────────────────────────────────────
-const PROXY = 'https://api.rss2json.com/v1/api.json?rss_url='
-
 const UAP_FEEDS = [
   { label: 'The Debrief',      url: 'https://thedebrief.org/feed/',                              color: '#00D4FF' },
   { label: 'Liberation Times', url: 'https://www.liberationtimes.com/feed/',                      color: '#39FF14' },
@@ -325,13 +549,12 @@ function useUapNews() {
     try {
       const results = await Promise.allSettled(
         UAP_FEEDS.map(feed =>
-          fetch(`${PROXY}${encodeURIComponent(feed.url)}&count=6`)
-            .then(r => r.json())
-            .then(data => (data.items || []).slice(0, 5).map(item => ({
+          fetchFeed(feed.url)
+            .then(items => items.slice(0, 5).map(item => ({
               title:   item.title || 'Untitled',
               link:    item.link || '#',
               pubDate: item.pubDate,
-              snippet: (item.description || item.content || '')
+              snippet: (item.description || '')
                 .replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) + '…',
               source:  feed.label,
               color:   feed.color,
@@ -344,9 +567,9 @@ function useUapNews() {
         .sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate))
         .slice(0, 16)
       setArticles(all)
-      if (all.length === 0) setError('Feed temporarily unavailable')
+      if (all.length === 0) setError('All feed sources unavailable — try again shortly')
     } catch {
-      setError('Unable to load feeds')
+      setError('Unable to load feeds — check your connection')
     } finally {
       setLoading(false)
     }

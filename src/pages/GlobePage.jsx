@@ -1,22 +1,67 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
-import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2 } from 'lucide-react'
+import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2, Ship, Plane, Radio, Satellite } from 'lucide-react'
+import { fetchFeed } from '../utils/fetchRSS'
 
 const GlobeGL = lazy(() => import('react-globe.gl'))
 
 const QUAKE_COLOR = '#FF3B3B'
 const UAP_COLOR = '#39FF14'
-const COSMIC_COLOR = '#00D4FF'
-const WEATHER_COLOR = '#FFD700'
+const ISS_COLOR = '#00D4FF'
+const FLIGHTS_COLOR = '#4488FF'
+const SHIPS_COLOR = '#FF6B35'
+const TSUNAMI_COLOR = '#FFD700'
+
+const LAYER_CONFIG = [
+  { key: 'earthquakes', label: 'Earthquakes', color: QUAKE_COLOR, icon: Zap, defaultOn: true },
+  { key: 'uap', label: 'UAP Sightings', color: UAP_COLOR, icon: Eye, defaultOn: true },
+  { key: 'iss', label: 'ISS Position', color: ISS_COLOR, icon: Satellite, defaultOn: false },
+  { key: 'flights', label: 'Flights', color: FLIGHTS_COLOR, icon: Plane, defaultOn: false, external: 'https://globe.adsbexchange.com/' },
+  { key: 'ships', label: 'Ships', color: SHIPS_COLOR, icon: Ship, defaultOn: false, external: 'https://www.marinetraffic.com/en/ais/home/' },
+  { key: 'tsunami', label: 'Tsunami Warnings', color: TSUNAMI_COLOR, icon: Radio, defaultOn: false },
+]
+
+// CSS keyframes for ISS pulse — injected once
+const PULSE_STYLE_ID = 'iss-pulse-style'
+if (typeof document !== 'undefined' && !document.getElementById(PULSE_STYLE_ID)) {
+  const style = document.createElement('style')
+  style.id = PULSE_STYLE_ID
+  style.textContent = `
+    @keyframes issPulse {
+      0% { box-shadow: 0 0 4px #00D4FF, 0 0 8px #00D4FF; transform: scale(1); }
+      50% { box-shadow: 0 0 16px #00D4FF, 0 0 32px #00D4FF; transform: scale(1.3); }
+      100% { box-shadow: 0 0 4px #00D4FF, 0 0 8px #00D4FF; transform: scale(1); }
+    }
+  `
+  document.head.appendChild(style)
+}
 
 export default function GlobePage({ focusEvent, onClearFocus }) {
   const globeRef = useRef(null)
   const [earthquakes, setEarthquakes] = useState([])
   const [uapPoints, setUapPoints] = useState([])
+  const [issPoint, setIssPoint] = useState(null)
+  const [tsunamiPoints, setTsunamiPoints] = useState([])
   const [selectedPoint, setSelectedPoint] = useState(null)
   const [search, setSearch] = useState('')
   const [globeSize, setGlobeSize] = useState({ w: 0, h: 0 })
   const containerRef = useRef(null)
   const [ready, setReady] = useState(false)
+
+  // Layer toggle state
+  const [layers, setLayers] = useState(() => {
+    const initial = {}
+    LAYER_CONFIG.forEach(l => { initial[l.key] = l.defaultOn })
+    return initial
+  })
+
+  const toggleLayer = (key) => {
+    const cfg = LAYER_CONFIG.find(l => l.key === key)
+    if (cfg?.external) {
+      window.open(cfg.external, '_blank', 'noopener')
+      return
+    }
+    setLayers(prev => ({ ...prev, [key]: !prev[key] }))
+  }
 
   // Responsive size
   useEffect(() => {
@@ -74,7 +119,111 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
     })
   }, [])
 
-  const allPoints = [...earthquakes, ...uapPoints]
+  // ISS real-time position — poll every 10s when layer is on
+  useEffect(() => {
+    if (!layers.iss) {
+      setIssPoint(null)
+      return
+    }
+    let cancelled = false
+    const fetchISS = () => {
+      fetch('http://api.open-notify.org/iss-now.json')
+        .then(r => r.json())
+        .then(data => {
+          if (cancelled) return
+          if (data.message === 'success') {
+            setIssPoint({
+              id: 'iss-live',
+              lat: parseFloat(data.iss_position.latitude),
+              lng: parseFloat(data.iss_position.longitude),
+              label: 'ISS (Live Position)',
+              type: 'iss',
+              time: new Date().toLocaleTimeString(),
+              color: ISS_COLOR,
+              size: 1.2,
+            })
+          }
+        })
+        .catch(() => {})
+    }
+    fetchISS()
+    const interval = setInterval(fetchISS, 10000)
+    return () => { cancelled = true; clearInterval(interval) }
+  }, [layers.iss])
+
+  // Tsunami warnings — fetch when layer is on
+  useEffect(() => {
+    if (!layers.tsunami) {
+      setTsunamiPoints([])
+      return
+    }
+    let cancelled = false
+    fetchFeed('https://www.tsunami.gov/events/xml/PAAQAtom.xml')
+      .then(items => {
+        if (cancelled) return
+        const pts = []
+        items.forEach((item, i) => {
+          // Try to extract lat/lng from description or title
+          // NOAA entries often contain coordinates in the description
+          const text = `${item.title} ${item.description}`
+          // Match patterns like "19.2N 155.6W" or "lat: 19.2, lng: -155.6" or decimal coords
+          const coordPatterns = [
+            /(-?\d+\.?\d*)\s*[°]?\s*([NS])[,\s]+(-?\d+\.?\d*)\s*[°]?\s*([EW])/i,
+            /lat[:\s]+(-?\d+\.?\d*)[,\s]+l(?:on|ng)[:\s]+(-?\d+\.?\d*)/i,
+            /(\d+\.?\d*)\s*([NS])\s+(\d+\.?\d*)\s*([EW])/i,
+          ]
+          let lat = null, lng = null
+          for (const pattern of coordPatterns) {
+            const match = text.match(pattern)
+            if (match) {
+              if (match[2] && /[NS]/i.test(match[2])) {
+                lat = parseFloat(match[1]) * (match[2].toUpperCase() === 'S' ? -1 : 1)
+                lng = parseFloat(match[3]) * (match[4].toUpperCase() === 'W' ? -1 : 1)
+              } else {
+                lat = parseFloat(match[1])
+                lng = parseFloat(match[2])
+              }
+              break
+            }
+          }
+          // Fallback: try to find any two decimal numbers that look like coords
+          if (lat === null) {
+            const nums = text.match(/-?\d+\.\d+/g)
+            if (nums && nums.length >= 2) {
+              const a = parseFloat(nums[0]), b = parseFloat(nums[1])
+              if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
+                lat = a
+                lng = b
+              }
+            }
+          }
+          if (lat !== null && lng !== null) {
+            pts.push({
+              id: `tsunami-${i}`,
+              lat,
+              lng,
+              label: item.title || 'Tsunami Warning',
+              type: 'tsunami',
+              description: (item.description || '').replace(/<[^>]+>/g, '').slice(0, 200),
+              time: item.pubDate || '',
+              color: TSUNAMI_COLOR,
+              size: 0.8,
+            })
+          }
+        })
+        setTsunamiPoints(pts)
+      })
+      .catch(() => setTsunamiPoints([]))
+    return () => { cancelled = true }
+  }, [layers.tsunami])
+
+  // Build allPoints based on active layers
+  const allPoints = [
+    ...(layers.earthquakes ? earthquakes : []),
+    ...(layers.uap ? uapPoints : []),
+    ...(layers.iss && issPoint ? [issPoint] : []),
+    ...(layers.tsunami ? tsunamiPoints : []),
+  ]
 
   // Haversine — find nearby events within radiusKm
   const findNearby = (lat, lng, radiusKm = 1200) => {
@@ -115,6 +264,13 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
       .catch(() => {})
   }
 
+  const typeLabels = {
+    quake: '🔴 EARTHQUAKE',
+    uap: '🟢 UAP SIGHTING',
+    iss: '🛰 ISS POSITION',
+    tsunami: '⚠️ TSUNAMI WARNING',
+  }
+
   const pointLabel = (p) => {
     return `<div style="
       background:rgba(10,10,20,0.95);
@@ -127,11 +283,20 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
       max-width:260px;
       pointer-events:none;
     ">
-      <div style="font-weight:600;color:${p.color};margin-bottom:4px">${p.type === 'quake' ? '🔴 EARTHQUAKE' : '🟢 UAP SIGHTING'}</div>
+      <div style="font-weight:600;color:${p.color};margin-bottom:4px">${typeLabels[p.type] || p.type}</div>
       <div>${p.label}</div>
       ${p.mag ? `<div style="margin-top:4px;font-size:12px;color:#94a3b8">Magnitude: ${p.mag} · Depth: ${p.depth}km</div>` : ''}
+      ${p.type === 'iss' ? `<div style="margin-top:4px;font-size:12px;color:#94a3b8">Lat: ${p.lat.toFixed(2)}° · Lng: ${p.lng.toFixed(2)}°</div>` : ''}
     </div>`
   }
+
+  // Dynamic legend entries — only active layers with data
+  const legendEntries = [
+    layers.earthquakes && { color: QUAKE_COLOR, label: 'Earthquakes', count: earthquakes.length },
+    layers.uap && { color: UAP_COLOR, label: 'UAP Sightings', count: uapPoints.length },
+    layers.iss && issPoint && { color: ISS_COLOR, label: 'ISS', count: 1 },
+    layers.tsunami && { color: TSUNAMI_COLOR, label: 'Tsunami', count: tsunamiPoints.length },
+  ].filter(Boolean)
 
   return (
     <div ref={containerRef} style={{ position: 'relative', flex: 1, height: '100%', overflow: 'hidden', background: 'transparent' }}>
@@ -167,27 +332,91 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
         </form>
       </div>
 
-      {/* Legend */}
+      {/* Toggle Panel */}
       <div style={{
-        position: 'absolute', bottom: 80, left: 16, zIndex: 20,
+        position: 'absolute', top: 72, right: 16, zIndex: 20,
         background: 'rgba(10,10,20,0.85)', backdropFilter: 'blur(12px)',
         border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
-        padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6,
+        padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 4,
+        minWidth: 160,
       }}>
-        {[
-          { color: QUAKE_COLOR, label: 'Earthquakes', count: earthquakes.length },
-          { color: UAP_COLOR, label: 'UAP Sightings', count: uapPoints.length },
-        ].map(({ color, label, count }) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-            <div style={{
-              width: 10, height: 10, borderRadius: '50%',
-              background: color, boxShadow: `0 0 8px ${color}`,
-            }} />
-            <span style={{ color: 'rgba(255,255,255,0.7)' }}>{label}</span>
-            <span style={{ color, fontSize: 11, fontWeight: 600 }}>{count}</span>
-          </div>
-        ))}
+        <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em', padding: '0 6px 4px', borderBottom: '1px solid rgba(255,255,255,0.06)', marginBottom: 2 }}>
+          LAYERS
+        </div>
+        {LAYER_CONFIG.map(({ key, label, color, icon: Icon, external }) => {
+          const isActive = layers[key]
+          const isExternal = !!external
+          return (
+            <button
+              key={key}
+              onClick={() => toggleLayer(key)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                background: isActive && !isExternal ? `${color}18` : 'transparent',
+                border: `1px solid ${isActive && !isExternal ? `${color}55` : 'rgba(255,255,255,0.06)'}`,
+                borderRadius: 7, padding: '6px 8px',
+                cursor: 'pointer', transition: 'all 0.2s',
+                width: '100%', textAlign: 'left',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = `${color}25` }}
+              onMouseLeave={e => { e.currentTarget.style.background = isActive && !isExternal ? `${color}18` : 'transparent' }}
+            >
+              <div style={{
+                width: 22, height: 22, borderRadius: 5, display: 'flex',
+                alignItems: 'center', justifyContent: 'center',
+                background: isActive && !isExternal ? `${color}30` : 'rgba(255,255,255,0.05)',
+                transition: 'all 0.2s',
+              }}>
+                <Icon size={13} color={isActive || isExternal ? color : 'rgba(255,255,255,0.3)'} />
+              </div>
+              <span style={{
+                fontSize: 12, fontWeight: 500, flex: 1,
+                color: isActive && !isExternal ? color : 'rgba(255,255,255,0.5)',
+                transition: 'color 0.2s',
+              }}>
+                {label}
+              </span>
+              {isExternal ? (
+                <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)' }}>&#8599;</span>
+              ) : (
+                <div style={{
+                  width: 28, height: 14, borderRadius: 7,
+                  background: isActive ? color : 'rgba(255,255,255,0.1)',
+                  position: 'relative', transition: 'background 0.2s',
+                }}>
+                  <div style={{
+                    width: 10, height: 10, borderRadius: '50%',
+                    background: '#fff', position: 'absolute', top: 2,
+                    left: isActive ? 16 : 2, transition: 'left 0.2s',
+                  }} />
+                </div>
+              )}
+            </button>
+          )
+        })}
       </div>
+
+      {/* Legend — dynamic based on active layers */}
+      {legendEntries.length > 0 && (
+        <div style={{
+          position: 'absolute', bottom: 80, left: 16, zIndex: 20,
+          background: 'rgba(10,10,20,0.85)', backdropFilter: 'blur(12px)',
+          border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
+          padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6,
+        }}>
+          {legendEntries.map(({ color, label, count }) => (
+            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+              <div style={{
+                width: 10, height: 10, borderRadius: '50%',
+                background: color, boxShadow: `0 0 8px ${color}`,
+                ...(label === 'ISS' ? { animation: 'issPulse 2s ease-in-out infinite' } : {}),
+              }} />
+              <span style={{ color: 'rgba(255,255,255,0.7)' }}>{label}</span>
+              <span style={{ color, fontSize: 11, fontWeight: 600 }}>{count}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Zoom controls */}
       <div style={{
@@ -230,7 +459,7 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
             pointLng="lng"
             pointColor="color"
             pointRadius="size"
-            pointAltitude={0.01}
+            pointAltitude={d => d.type === 'iss' ? 0.06 : 0.01}
             pointLabel={pointLabel}
             onPointClick={(point) => setSelectedPoint({ ...point, nearby: findNearby(point.lat, point.lng) })}
             onGlobeClick={({ lat, lng }) => {
@@ -262,7 +491,7 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
               color: selectedPoint.color || '#00D4FF',
               textTransform: 'uppercase',
             }}>
-              {selectedPoint.type === 'quake' ? '🔴 Earthquake' : '🟢 UAP Sighting'}
+              {typeLabels[selectedPoint.type] || selectedPoint.type}
             </span>
             <button onClick={() => setSelectedPoint(null)} style={{
               background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.5)', padding: 2,
@@ -276,6 +505,11 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
           {selectedPoint.mag && (
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
               Magnitude <strong style={{ color: '#FFD700' }}>{selectedPoint.mag}</strong> · Depth {selectedPoint.depth}km
+            </div>
+          )}
+          {selectedPoint.type === 'iss' && (
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
+              Lat: {selectedPoint.lat.toFixed(4)}° · Lng: {selectedPoint.lng.toFixed(4)}°
             </div>
           )}
           {selectedPoint.description && (
