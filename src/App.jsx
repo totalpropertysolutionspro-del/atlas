@@ -6,6 +6,7 @@ import BottomNav from './components/BottomNav'
 import StarBackground from './components/StarBackground'
 import EasterEggs from './components/EasterEggs'
 import SearchOverlay from './components/SearchOverlay'
+import AnomalyPanel from './components/AnomalyPanel'
 import GlobePage from './pages/GlobePage'
 import LiveFeedsPage from './pages/LiveFeedsPage'
 import EarthquakesPage from './pages/EarthquakesPage'
@@ -16,12 +17,15 @@ import UnknownPage from './pages/UnknownPage'
 import WorldIntelPage from './pages/WorldIntelPage'
 import LibraryPage from './pages/LibraryPage'
 import SolarSystemPage from './pages/SolarSystemPage'
+import AnomalyLogPage from './pages/AnomalyLogPage'
 
 export default function App() {
   const [activePage, setActivePage] = useState('globe')
   const [globeFocusEvent, setGlobeFocusEvent] = useState(null)
   const [scanLine, setScanLine] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [anomalies, setAnomalies] = useState([])
+  const [anomalyMarkers, setAnomalyMarkers] = useState([])
 
   useEffect(() => {
     const t = setTimeout(() => setScanLine(false), 2500)
@@ -47,19 +51,36 @@ export default function App() {
     setActivePage('globe')
   }
 
+  const handleAnomalyLocate = (anomaly) => {
+    if (anomaly.location) {
+      handleFocusOnGlobe({
+        lat: anomaly.location.lat,
+        lng: anomaly.location.lng,
+        label: anomaly.title,
+        type: 'anomaly',
+        color: anomaly.severity === 'critical' ? '#FF3B3B' : '#FF6B35',
+        description: anomaly.description,
+        size: 0.8,
+      })
+    }
+  }
+
+  const critHighCount = anomalies.filter(a => a.severity === 'critical' || a.severity === 'high').length
+
   const renderPage = () => {
     switch (activePage) {
-      case 'globe':   return <GlobePage focusEvent={globeFocusEvent} onClearFocus={() => setGlobeFocusEvent(null)} />
-      case 'live':    return <LiveFeedsPage />
-      case 'quakes':  return <EarthquakesPage onFocusGlobe={handleFocusOnGlobe} />
-      case 'cosmic':  return <CosmicPage />
-      case 'moon':    return <MoonPage />
-      case 'mars':    return <MarsPage />
-      case 'unknown': return <UnknownPage onFocusGlobe={handleFocusOnGlobe} />
-      case 'intel':   return <WorldIntelPage />
-      case 'library': return <LibraryPage />
-      case 'solar':   return <SolarSystemPage />
-      default:        return <GlobePage />
+      case 'globe':     return <GlobePage focusEvent={globeFocusEvent} onClearFocus={() => setGlobeFocusEvent(null)} anomalyMarkers={anomalyMarkers} />
+      case 'live':      return <LiveFeedsPage />
+      case 'quakes':    return <EarthquakesPage onFocusGlobe={handleFocusOnGlobe} />
+      case 'cosmic':    return <CosmicPage />
+      case 'moon':      return <MoonPage />
+      case 'mars':      return <MarsPage />
+      case 'unknown':   return <UnknownPage onFocusGlobe={handleFocusOnGlobe} />
+      case 'intel':     return <WorldIntelPage />
+      case 'library':   return <LibraryPage />
+      case 'solar':     return <SolarSystemPage />
+      case 'anomalies': return <AnomalyLogPage onFocusGlobe={handleFocusOnGlobe} />
+      default:          return <GlobePage anomalyMarkers={anomalyMarkers} />
     }
   }
 
@@ -69,7 +90,7 @@ export default function App() {
       <EasterEggs />
       {scanLine && <div className="scan-line" style={{ position: 'fixed', zIndex: 9990, top: 0 }} />}
 
-      <Sidebar activePage={activePage} onNavigate={handleNavigate} />
+      <Sidebar activePage={activePage} onNavigate={handleNavigate} anomalyCount={critHighCount} />
 
       {/* Main content */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
@@ -122,6 +143,9 @@ export default function App() {
 
       {/* Bottom nav — mobile */}
       <BottomNav activePage={activePage} onNavigate={handleNavigate} />
+
+      {/* Anomaly Detection Panel — floats over all pages */}
+      <AnomalyPanel onLocate={handleAnomalyLocate} />
 
       {/* Global search overlay */}
       {searchOpen && (

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
-import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2, Ship, Plane, Radio, Satellite } from 'lucide-react'
+import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2, Ship, Plane, Radio, Satellite, Atom, Footprints, AlertTriangle } from 'lucide-react'
 import { fetchFeed } from '../utils/fetchRSS'
+import { NUCLEAR_FACILITIES } from '../data/nuclearFacilities'
+import { BIGFOOT_SIGHTINGS } from '../data/bigfootSightings'
 
 const GlobeGL = lazy(() => import('react-globe.gl'))
 
@@ -10,14 +12,19 @@ const ISS_COLOR = '#00D4FF'
 const FLIGHTS_COLOR = '#4488FF'
 const SHIPS_COLOR = '#FF6B35'
 const TSUNAMI_COLOR = '#FFD700'
+const NUCLEAR_COLOR = '#FFD700'
+const BIGFOOT_COLOR = '#A0522D'
+const ANOMALY_COLOR = '#FF00FF'
 
 const LAYER_CONFIG = [
-  { key: 'earthquakes', label: 'Earthquakes', color: QUAKE_COLOR, icon: Zap, defaultOn: true },
-  { key: 'uap', label: 'UAP Sightings', color: UAP_COLOR, icon: Eye, defaultOn: true },
-  { key: 'iss', label: 'ISS Position', color: ISS_COLOR, icon: Satellite, defaultOn: false },
-  { key: 'flights', label: 'Flights', color: FLIGHTS_COLOR, icon: Plane, defaultOn: false, external: 'https://globe.adsbexchange.com/' },
-  { key: 'ships', label: 'Ships', color: SHIPS_COLOR, icon: Ship, defaultOn: false, external: 'https://www.marinetraffic.com/en/ais/home/' },
-  { key: 'tsunami', label: 'Tsunami Warnings', color: TSUNAMI_COLOR, icon: Radio, defaultOn: false },
+  { key: 'earthquakes', label: 'Earthquakes',        color: QUAKE_COLOR,   icon: Zap,          defaultOn: true },
+  { key: 'uap',         label: 'UAP Sightings',      color: UAP_COLOR,     icon: Eye,          defaultOn: true },
+  { key: 'nuclear',     label: 'Nuclear Facilities',  color: NUCLEAR_COLOR, icon: Atom,         defaultOn: false },
+  { key: 'bigfoot',     label: 'Bigfoot Sightings',   color: BIGFOOT_COLOR, icon: Footprints,   defaultOn: false },
+  { key: 'iss',         label: 'ISS Position',        color: ISS_COLOR,     icon: Satellite,    defaultOn: false },
+  { key: 'flights',     label: 'Flights',             color: FLIGHTS_COLOR, icon: Plane,        defaultOn: false, external: 'https://globe.adsbexchange.com/' },
+  { key: 'ships',       label: 'Ships',               color: SHIPS_COLOR,   icon: Ship,         defaultOn: false, external: 'https://www.marinetraffic.com/en/ais/home/' },
+  { key: 'tsunami',     label: 'Tsunami Warnings',    color: TSUNAMI_COLOR, icon: Radio,        defaultOn: false },
 ]
 
 // CSS keyframes for ISS pulse — injected once
@@ -35,12 +42,14 @@ if (typeof document !== 'undefined' && !document.getElementById(PULSE_STYLE_ID))
   document.head.appendChild(style)
 }
 
-export default function GlobePage({ focusEvent, onClearFocus }) {
+export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [] }) {
   const globeRef = useRef(null)
   const [earthquakes, setEarthquakes] = useState([])
   const [uapPoints, setUapPoints] = useState([])
   const [issPoint, setIssPoint] = useState(null)
   const [tsunamiPoints, setTsunamiPoints] = useState([])
+  const [nuclearPoints, setNuclearPoints] = useState([])
+  const [bigfootPoints, setBigfootPoints] = useState([])
   const [selectedPoint, setSelectedPoint] = useState(null)
   const [search, setSearch] = useState('')
   const [globeSize, setGlobeSize] = useState({ w: 0, h: 0 })
@@ -104,11 +113,11 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
   // UAP points from our dataset
   useEffect(() => {
     import('../data/uapSightings.js').then(m => {
-      const pts = m.UAP_SIGHTINGS.slice(0, 30).map(s => ({
+      const pts = m.UAP_SIGHTINGS.map(s => ({
         id: `uap-${s.id}`,
         lat: s.lat,
         lng: s.lng,
-        label: `${s.location} (${s.date})`,
+        label: `UAP: ${s.location} (${s.date})`,
         type: 'uap',
         description: s.description,
         time: s.date,
@@ -117,6 +126,42 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
       }))
       setUapPoints(pts)
     })
+  }, [])
+
+  // Nuclear facilities
+  useEffect(() => {
+    const pts = NUCLEAR_FACILITIES.map(f => ({
+      id: f.id,
+      lat: f.lat,
+      lng: f.lng,
+      label: `${f.type === 'military' ? '⚛ MILITARY: ' : '⚡ NPP: '}${f.name} (${f.state})`,
+      type: 'nuclear',
+      description: f.note || (f.type === 'power_plant' ? 'Commercial nuclear power plant' : 'Military nuclear facility'),
+      time: `Status: ${f.status}`,
+      color: NUCLEAR_COLOR,
+      size: f.type === 'military' ? 0.55 : 0.4,
+      facilityType: f.type,
+      status: f.status,
+    }))
+    setNuclearPoints(pts)
+  }, [])
+
+  // Bigfoot sightings
+  useEffect(() => {
+    const pts = BIGFOOT_SIGHTINGS.map(s => ({
+      id: s.id,
+      lat: s.lat,
+      lng: s.lng,
+      label: `Bigfoot: ${s.location} (${s.date})`,
+      type: 'bigfoot',
+      description: s.description,
+      time: s.date,
+      color: BIGFOOT_COLOR,
+      size: Math.max(0.25, s.credibility * 0.1),
+      evidence: s.evidence,
+      credibility: s.credibility,
+    }))
+    setBigfootPoints(pts)
   }, [])
 
   // ISS real-time position — poll every 10s when layer is on
@@ -217,12 +262,31 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
     return () => { cancelled = true }
   }, [layers.tsunami])
 
+  // Anomaly markers from anomaly detector
+  const anomalyPoints = anomalyMarkers
+    .filter(a => a.location)
+    .map(a => ({
+      id: `anomaly-${a.id}`,
+      lat: a.location.lat,
+      lng: a.location.lng,
+      label: `⚠ ANOMALY: ${a.title}`,
+      type: 'anomaly',
+      description: a.description,
+      time: new Date(a.timestamp).toLocaleString(),
+      color: a.severity === 'critical' ? '#FF3B3B' : a.severity === 'high' ? '#FF6B35' : a.severity === 'medium' ? '#FFD700' : '#00D4FF',
+      size: a.severity === 'critical' ? 1.0 : a.severity === 'high' ? 0.75 : 0.5,
+      severity: a.severity,
+    }))
+
   // Build allPoints based on active layers
   const allPoints = [
     ...(layers.earthquakes ? earthquakes : []),
     ...(layers.uap ? uapPoints : []),
+    ...(layers.nuclear ? nuclearPoints : []),
+    ...(layers.bigfoot ? bigfootPoints : []),
     ...(layers.iss && issPoint ? [issPoint] : []),
     ...(layers.tsunami ? tsunamiPoints : []),
+    ...anomalyPoints,
   ]
 
   // Haversine — find nearby events within radiusKm
@@ -265,10 +329,14 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
   }
 
   const typeLabels = {
-    quake: '🔴 EARTHQUAKE',
-    uap: '🟢 UAP SIGHTING',
-    iss: '🛰 ISS POSITION',
+    quake:   '🔴 EARTHQUAKE',
+    uap:     '🟢 UAP SIGHTING',
+    iss:     '🛰 ISS POSITION',
     tsunami: '⚠️ TSUNAMI WARNING',
+    nuclear: '⚛️ NUCLEAR FACILITY',
+    bigfoot: '🦶 BIGFOOT SIGHTING',
+    anomaly: '🚨 ANOMALY DETECTED',
+    area:    '📍 AREA',
   }
 
   const pointLabel = (p) => {
@@ -292,10 +360,13 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
 
   // Dynamic legend entries — only active layers with data
   const legendEntries = [
-    layers.earthquakes && { color: QUAKE_COLOR, label: 'Earthquakes', count: earthquakes.length },
-    layers.uap && { color: UAP_COLOR, label: 'UAP Sightings', count: uapPoints.length },
-    layers.iss && issPoint && { color: ISS_COLOR, label: 'ISS', count: 1 },
-    layers.tsunami && { color: TSUNAMI_COLOR, label: 'Tsunami', count: tsunamiPoints.length },
+    layers.earthquakes && { color: QUAKE_COLOR,   label: 'Earthquakes',         count: earthquakes.length },
+    layers.uap         && { color: UAP_COLOR,     label: 'UAP Sightings',        count: uapPoints.length },
+    layers.nuclear     && { color: NUCLEAR_COLOR, label: 'Nuclear Facilities',   count: nuclearPoints.length },
+    layers.bigfoot     && { color: BIGFOOT_COLOR, label: 'Bigfoot Sightings',    count: bigfootPoints.length },
+    layers.iss && issPoint && { color: ISS_COLOR, label: 'ISS',                  count: 1 },
+    layers.tsunami     && { color: TSUNAMI_COLOR, label: 'Tsunami',              count: tsunamiPoints.length },
+    anomalyPoints.length > 0 && { color: ANOMALY_COLOR, label: 'Anomaly Markers', count: anomalyPoints.length },
   ].filter(Boolean)
 
   return (
@@ -510,6 +581,21 @@ export default function GlobePage({ focusEvent, onClearFocus }) {
           {selectedPoint.type === 'iss' && (
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
               Lat: {selectedPoint.lat.toFixed(4)}° · Lng: {selectedPoint.lng.toFixed(4)}°
+            </div>
+          )}
+          {selectedPoint.type === 'nuclear' && (
+            <div style={{ fontSize: 12, color: '#FFD700', background: 'rgba(255,215,0,0.08)', borderRadius: 6, padding: '5px 10px', marginBottom: 4 }}>
+              {selectedPoint.facilityType === 'military' ? 'Military Nuclear Facility' : 'Commercial Nuclear Power Plant'} · {selectedPoint.time}
+            </div>
+          )}
+          {selectedPoint.type === 'bigfoot' && (
+            <div style={{ fontSize: 12, color: BIGFOOT_COLOR, marginBottom: 4 }}>
+              Evidence: {selectedPoint.evidence} · Credibility: {'★'.repeat(selectedPoint.credibility || 1)}
+            </div>
+          )}
+          {selectedPoint.type === 'anomaly' && (
+            <div style={{ fontSize: 11, color: selectedPoint.color, background: `${selectedPoint.color}15`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 }}>
+              Severity: {selectedPoint.severity?.toUpperCase()}
             </div>
           )}
           {selectedPoint.description && (

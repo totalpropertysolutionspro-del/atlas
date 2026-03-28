@@ -1,19 +1,20 @@
-import { Globe, Radio, Activity, Telescope, Eye, Newspaper, Moon, Orbit, BookMarked, Sun } from 'lucide-react'
+import { Globe, Radio, Activity, Telescope, Eye, Newspaper, Moon, Orbit, BookMarked, Sun, AlertTriangle } from 'lucide-react'
 
 const NAV_ITEMS = [
-  { id: 'globe',   icon: Globe,       label: 'Globe',   color: '#00D4FF' },
-  { id: 'live',    icon: Radio,       label: 'Live',    color: '#FF3B3B' },
-  { id: 'quakes',  icon: Activity,    label: 'Quakes',  color: '#FFD700' },
-  { id: 'cosmic',  icon: Telescope,   label: 'Cosmic',  color: '#8B5CF6' },
-  { id: 'solar',   icon: Sun,         label: 'Planets', color: '#FFD700' },
-  { id: 'moon',    icon: Moon,        label: 'Moon',    color: '#C8D6E5' },
-  { id: 'mars',    icon: Orbit,       label: 'Mars',    color: '#FF6B35' },
-  { id: 'unknown', icon: Eye,         label: 'Unknown', color: '#39FF14' },
-  { id: 'intel',   icon: Newspaper,   label: 'Intel',   color: '#00D4FF' },
-  { id: 'library', icon: BookMarked,  label: 'Library', color: '#FFD700' },
+  { id: 'globe',     icon: Globe,          label: 'Globe',    color: '#00D4FF' },
+  { id: 'live',      icon: Radio,          label: 'Live',     color: '#FF3B3B' },
+  { id: 'quakes',    icon: Activity,       label: 'Quakes',   color: '#FFD700' },
+  { id: 'cosmic',    icon: Telescope,      label: 'Cosmic',   color: '#8B5CF6' },
+  { id: 'solar',     icon: Sun,            label: 'Planets',  color: '#FFD700' },
+  { id: 'moon',      icon: Moon,           label: 'Moon',     color: '#C8D6E5' },
+  { id: 'mars',      icon: Orbit,          label: 'Mars',     color: '#FF6B35' },
+  { id: 'unknown',   icon: Eye,            label: 'Unknown',  color: '#39FF14' },
+  { id: 'intel',     icon: Newspaper,      label: 'Intel',    color: '#00D4FF' },
+  { id: 'library',   icon: BookMarked,     label: 'Library',  color: '#FFD700' },
+  { id: 'anomalies', icon: AlertTriangle,  label: 'Anomalies', color: '#FF3B3B' },
 ]
 
-export default function Sidebar({ activePage, onNavigate }) {
+export default function Sidebar({ activePage, onNavigate, anomalyCount = 0 }) {
   return (
     <div style={{
       width: 72,
@@ -47,6 +48,7 @@ export default function Sidebar({ activePage, onNavigate }) {
 
       {NAV_ITEMS.map(({ id, icon: Icon, label, color }) => {
         const isActive = activePage === id
+        const showBadge = id === 'anomalies' && anomalyCount > 0
         return (
           <button
             key={id}
@@ -64,6 +66,7 @@ export default function Sidebar({ activePage, onNavigate }) {
               color: isActive ? color : 'rgba(255,255,255,0.4)',
               flexShrink: 0,
               boxShadow: isActive ? `0 0 10px ${color}20` : 'none',
+              position: 'relative',
             }}
             onMouseEnter={e => {
               if (!isActive) {
@@ -80,6 +83,17 @@ export default function Sidebar({ activePage, onNavigate }) {
           >
             <Icon size={18} />
             <span style={{ fontSize: 8, fontWeight: 500, letterSpacing: '0.05em' }}>{label}</span>
+            {showBadge && (
+              <div style={{
+                position: 'absolute', top: 4, right: 4,
+                minWidth: 14, height: 14, borderRadius: 7,
+                background: '#FF3B3B', fontSize: 8, fontWeight: 700,
+                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                padding: '0 2px',
+              }}>
+                {anomalyCount > 9 ? '9+' : anomalyCount}
+              </div>
+            )}
           </button>
         )
       })}
