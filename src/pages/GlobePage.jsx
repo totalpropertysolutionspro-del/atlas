@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
-import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2, Ship, Plane, Radio, Satellite, Atom, Footprints, AlertTriangle } from 'lucide-react'
+import { Search, Plus, Minus, X, Zap, Eye, Cloud, Globe2, Ship, Plane, Radio, Satellite, Atom, Footprints, AlertTriangle, Map, Globe } from 'lucide-react'
 import { fetchFeed } from '../utils/fetchRSS'
 import { NUCLEAR_FACILITIES } from '../data/nuclearFacilities'
 import { BIGFOOT_SIGHTINGS } from '../data/bigfootSightings'
+import 'leaflet/dist/leaflet.css'
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 
 const GlobeGL = lazy(() => import('react-globe.gl'))
 
@@ -19,7 +21,7 @@ const ANOMALY_COLOR = '#FF00FF'
 const LAYER_CONFIG = [
   { key: 'earthquakes', label: 'Earthquakes',        color: QUAKE_COLOR,   icon: Zap,          defaultOn: true },
   { key: 'uap',         label: 'UAP Sightings',      color: UAP_COLOR,     icon: Eye,          defaultOn: true },
-  { key: 'nuclear',     label: 'Nuclear Facilities',  color: NUCLEAR_COLOR, icon: Atom,         defaultOn: false },
+  { key: 'nuclear',     label: 'Nuclear Facilities',  color: NUCLEAR_COLOR, icon: Atom,         defaultOn: true },
   { key: 'bigfoot',     label: 'Bigfoot Sightings',   color: BIGFOOT_COLOR, icon: Footprints,   defaultOn: false },
   { key: 'iss',         label: 'ISS Position',        color: ISS_COLOR,     icon: Satellite,    defaultOn: false },
   { key: 'flights',     label: 'Flights',             color: FLIGHTS_COLOR, icon: Plane,        defaultOn: false, external: 'https://globe.adsbexchange.com/' },
@@ -38,8 +40,182 @@ if (typeof document !== 'undefined' && !document.getElementById(PULSE_STYLE_ID))
       50% { box-shadow: 0 0 16px #00D4FF, 0 0 32px #00D4FF; transform: scale(1.3); }
       100% { box-shadow: 0 0 4px #00D4FF, 0 0 8px #00D4FF; transform: scale(1); }
     }
+    .leaflet-container {
+      background: #0a0a14 !important;
+    }
+    .atlas-popup .leaflet-popup-content-wrapper {
+      background: rgba(10,10,20,0.97) !important;
+      border: 1px solid rgba(0,212,255,0.4) !important;
+      border-radius: 10px !important;
+      color: #fff !important;
+      box-shadow: 0 0 24px rgba(0,212,255,0.2) !important;
+      padding: 0 !important;
+    }
+    .atlas-popup .leaflet-popup-content {
+      margin: 0 !important;
+      padding: 0 !important;
+      color: #fff !important;
+    }
+    .atlas-popup .leaflet-popup-tip {
+      background: rgba(10,10,20,0.97) !important;
+    }
+    .atlas-popup .leaflet-popup-close-button {
+      color: rgba(255,255,255,0.5) !important;
+      font-size: 16px !important;
+      top: 6px !important;
+      right: 8px !important;
+    }
+    .leaflet-control-zoom {
+      border: 1px solid rgba(0,212,255,0.3) !important;
+      border-radius: 8px !important;
+      overflow: hidden !important;
+    }
+    .leaflet-control-zoom a {
+      background: rgba(10,10,20,0.9) !important;
+      color: #00D4FF !important;
+      border-bottom: 1px solid rgba(0,212,255,0.2) !important;
+      font-size: 18px !important;
+      line-height: 28px !important;
+      width: 30px !important;
+      height: 30px !important;
+    }
+    .leaflet-control-zoom a:hover {
+      background: rgba(0,212,255,0.15) !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(10,10,20,0.7) !important;
+      color: rgba(255,255,255,0.3) !important;
+      font-size: 9px !important;
+    }
+    .leaflet-control-attribution a {
+      color: rgba(0,212,255,0.5) !important;
+    }
   `
   document.head.appendChild(style)
+}
+
+// Leaflet FlyTo helper component
+function MapFlyTo({ target }) {
+  const map = useMap()
+  useEffect(() => {
+    if (target) {
+      map.flyTo([target.lat, target.lng], 6, { duration: 1.2 })
+    }
+  }, [target, map])
+  return null
+}
+
+// Satellite map component
+function SatelliteMap({ allPoints, layers, selectedPoint, setSelectedPoint, findNearby, focusTarget }) {
+  const typeLabels = {
+    quake:   '🔴 EARTHQUAKE',
+    uap:     '🟢 UAP SIGHTING',
+    iss:     '🛰 ISS POSITION',
+    tsunami: '⚠️ TSUNAMI WARNING',
+    nuclear: '⚛️ NUCLEAR FACILITY',
+    bigfoot: '🦶 BIGFOOT SIGHTING',
+    anomaly: '🚨 ANOMALY DETECTED',
+  }
+
+  const getRadius = (point) => {
+    if (point.type === 'quake') return Math.max(5, (point.mag || 2) * 3)
+    if (point.type === 'iss') return 10
+    if (point.type === 'nuclear') return point.facilityType === 'military' ? 8 : 6
+    if (point.type === 'anomaly') return point.severity === 'critical' ? 10 : 7
+    return 6
+  }
+
+  return (
+    <MapContainer
+      center={[20, 0]}
+      zoom={2}
+      minZoom={2}
+      maxZoom={18}
+      style={{ width: '100%', height: '100%', background: '#0a0a14' }}
+      zoomControl={true}
+      attributionControl={true}
+    >
+      {/* Satellite imagery */}
+      <TileLayer
+        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        attribution="Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community"
+        maxZoom={18}
+      />
+
+      {/* Fly to focused location */}
+      {focusTarget && <MapFlyTo target={focusTarget} />}
+
+      {/* Plot all active points */}
+      {allPoints.map((point) => (
+        <CircleMarker
+          key={point.id}
+          center={[point.lat, point.lng]}
+          radius={getRadius(point)}
+          pathOptions={{
+            color: point.color,
+            fillColor: point.color,
+            fillOpacity: 0.75,
+            weight: point.type === 'nuclear' ? 2 : 1.5,
+            opacity: 0.9,
+          }}
+          eventHandlers={{
+            click: () => setSelectedPoint({ ...point, nearby: findNearby(point.lat, point.lng) }),
+          }}
+        >
+          <Popup className="atlas-popup" closeButton={true} maxWidth={300}>
+            <div style={{
+              padding: '12px 16px',
+              fontFamily: 'Space Grotesk, Inter, sans-serif',
+              color: '#fff',
+              minWidth: 220,
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: point.color, marginBottom: 6, textTransform: 'uppercase' }}>
+                {typeLabels[point.type] || point.type}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.4, marginBottom: 6 }}>
+                {point.label}
+              </div>
+              {point.mag && (
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
+                  Magnitude <strong style={{ color: '#FFD700' }}>{point.mag}</strong> · Depth {point.depth}km
+                </div>
+              )}
+              {point.type === 'nuclear' && (
+                <div style={{ fontSize: 12, color: '#FFD700', background: 'rgba(255,215,0,0.1)', borderRadius: 6, padding: '4px 8px', marginBottom: 4 }}>
+                  {point.facilityType === 'military' ? 'Military Nuclear Facility' : 'Commercial Nuclear Power Plant'} · {point.time}
+                </div>
+              )}
+              {point.type === 'bigfoot' && (
+                <div style={{ fontSize: 12, color: BIGFOOT_COLOR, marginBottom: 4 }}>
+                  Evidence: {point.evidence} · Credibility: {'★'.repeat(point.credibility || 1)}
+                </div>
+              )}
+              {point.type === 'iss' && (
+                <div style={{ fontSize: 12, color: ISS_COLOR, marginBottom: 4 }}>
+                  Lat: {point.lat.toFixed(4)}° · Lng: {point.lng.toFixed(4)}°
+                </div>
+              )}
+              {point.type === 'anomaly' && (
+                <div style={{ fontSize: 11, color: point.color, background: `${point.color}20`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 }}>
+                  Severity: {point.severity?.toUpperCase()}
+                </div>
+              )}
+              {point.description && (
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5, marginBottom: 4 }}>
+                  {point.description.substring(0, 160)}{point.description.length > 160 ? '...' : ''}
+                </div>
+              )}
+              {point.time && (
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 6 }}>
+                  {point.time}
+                </div>
+              )}
+            </div>
+          </Popup>
+        </CircleMarker>
+      ))}
+    </MapContainer>
+  )
 }
 
 export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [] }) {
@@ -55,6 +231,8 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
   const [globeSize, setGlobeSize] = useState({ w: 0, h: 0 })
   const containerRef = useRef(null)
   const [ready, setReady] = useState(false)
+  const [viewMode, setViewMode] = useState('satellite') // 'satellite' | 'globe'
+  const [flyTarget, setFlyTarget] = useState(null)
 
   // Layer toggle state
   const [layers, setLayers] = useState(() => {
@@ -72,7 +250,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
     setLayers(prev => ({ ...prev, [key]: !prev[key] }))
   }
 
-  // Responsive size
+  // Responsive size for 3D globe
   useEffect(() => {
     const update = () => {
       if (containerRef.current) {
@@ -110,7 +288,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
       .catch(() => {})
   }, [])
 
-  // UAP points from our dataset
+  // UAP points
   useEffect(() => {
     import('../data/uapSightings.js').then(m => {
       const pts = m.UAP_SIGHTINGS.map(s => ({
@@ -164,7 +342,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
     setBigfootPoints(pts)
   }, [])
 
-  // ISS real-time position — poll every 10s when layer is on
+  // ISS real-time position
   useEffect(() => {
     if (!layers.iss) {
       setIssPoint(null)
@@ -196,7 +374,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
     return () => { cancelled = true; clearInterval(interval) }
   }, [layers.iss])
 
-  // Tsunami warnings — fetch when layer is on
+  // Tsunami warnings
   useEffect(() => {
     if (!layers.tsunami) {
       setTsunamiPoints([])
@@ -208,10 +386,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
         if (cancelled) return
         const pts = []
         items.forEach((item, i) => {
-          // Try to extract lat/lng from description or title
-          // NOAA entries often contain coordinates in the description
           const text = `${item.title} ${item.description}`
-          // Match patterns like "19.2N 155.6W" or "lat: 19.2, lng: -155.6" or decimal coords
           const coordPatterns = [
             /(-?\d+\.?\d*)\s*[°]?\s*([NS])[,\s]+(-?\d+\.?\d*)\s*[°]?\s*([EW])/i,
             /lat[:\s]+(-?\d+\.?\d*)[,\s]+l(?:on|ng)[:\s]+(-?\d+\.?\d*)/i,
@@ -231,22 +406,17 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
               break
             }
           }
-          // Fallback: try to find any two decimal numbers that look like coords
           if (lat === null) {
             const nums = text.match(/-?\d+\.\d+/g)
             if (nums && nums.length >= 2) {
               const a = parseFloat(nums[0]), b = parseFloat(nums[1])
-              if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
-                lat = a
-                lng = b
-              }
+              if (Math.abs(a) <= 90 && Math.abs(b) <= 180) { lat = a; lng = b }
             }
           }
           if (lat !== null && lng !== null) {
             pts.push({
               id: `tsunami-${i}`,
-              lat,
-              lng,
+              lat, lng,
               label: item.title || 'Tsunami Warning',
               type: 'tsunami',
               description: (item.description || '').replace(/<[^>]+>/g, '').slice(0, 200),
@@ -262,7 +432,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
     return () => { cancelled = true }
   }, [layers.tsunami])
 
-  // Anomaly markers from anomaly detector
+  // Anomaly markers
   const anomalyPoints = anomalyMarkers
     .filter(a => a.location)
     .map(a => ({
@@ -302,12 +472,16 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
 
   // Focus on event from other pages
   useEffect(() => {
-    if (focusEvent && globeRef.current && ready) {
-      globeRef.current.pointOfView({ lat: focusEvent.lat, lng: focusEvent.lng, altitude: 1.2 }, 1200)
+    if (focusEvent) {
+      if (viewMode === 'satellite') {
+        setFlyTarget({ lat: focusEvent.lat, lng: focusEvent.lng })
+      } else if (globeRef.current && ready) {
+        globeRef.current.pointOfView({ lat: focusEvent.lat, lng: focusEvent.lng, altitude: 1.2 }, 1200)
+      }
       setSelectedPoint(focusEvent)
       onClearFocus?.()
     }
-  }, [focusEvent, ready])
+  }, [focusEvent, ready, viewMode])
 
   const handleZoom = (dir) => {
     if (!globeRef.current) return
@@ -317,12 +491,18 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
 
   const handleSearch = (e) => {
     e.preventDefault()
-    if (!search.trim() || !globeRef.current) return
+    if (!search.trim()) return
     fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(search)}`)
       .then(r => r.json())
       .then(data => {
         if (data[0]) {
-          globeRef.current.pointOfView({ lat: +data[0].lat, lng: +data[0].lon, altitude: 1.5 }, 1200)
+          const lat = +data[0].lat, lng = +data[0].lon
+          if (viewMode === 'satellite') {
+            setFlyTarget({ lat, lng })
+            setTimeout(() => setFlyTarget(null), 100)
+          } else if (globeRef.current) {
+            globeRef.current.pointOfView({ lat, lng, altitude: 1.5 }, 1200)
+          }
         }
       })
       .catch(() => {})
@@ -358,7 +538,6 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
     </div>`
   }
 
-  // Dynamic legend entries — only active layers with data
   const legendEntries = [
     layers.earthquakes && { color: QUAKE_COLOR,   label: 'Earthquakes',         count: earthquakes.length },
     layers.uap         && { color: UAP_COLOR,     label: 'UAP Sightings',        count: uapPoints.length },
@@ -370,12 +549,112 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
   ].filter(Boolean)
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', flex: 1, height: '100%', overflow: 'hidden', background: 'transparent' }}>
+    <div
+      ref={containerRef}
+      style={{
+        position: 'relative',
+        flex: 1,
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        background: '#0a0a14',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* Map / Globe fills all available space */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 1 }}>
+        {viewMode === 'satellite' ? (
+          <SatelliteMap
+            allPoints={allPoints}
+            layers={layers}
+            selectedPoint={selectedPoint}
+            setSelectedPoint={setSelectedPoint}
+            findNearby={findNearby}
+            focusTarget={flyTarget}
+          />
+        ) : (
+          globeSize.w > 0 && (
+            <Suspense fallback={
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#00D4FF', fontSize: 14 }}>
+                Loading Globe...
+              </div>
+            }>
+              <GlobeGL
+                ref={globeRef}
+                width={globeSize.w}
+                height={globeSize.h}
+                globeImageUrl="//unpkg.com/three-globe/example/img/earth-blue-marble.jpg"
+                bumpImageUrl="//unpkg.com/three-globe/example/img/earth-topology.png"
+                backgroundImageUrl="//unpkg.com/three-globe/example/img/night-sky.png"
+                atmosphereColor="#00D4FF"
+                atmosphereAltitude={0.18}
+                pointsData={allPoints}
+                pointLat="lat"
+                pointLng="lng"
+                pointColor="color"
+                pointRadius="size"
+                pointAltitude={d => d.type === 'iss' ? 0.06 : 0.01}
+                pointLabel={pointLabel}
+                onPointClick={(point) => setSelectedPoint({ ...point, nearby: findNearby(point.lat, point.lng) })}
+                onGlobeClick={({ lat, lng }) => {
+                  const nearby = findNearby(lat, lng)
+                  if (nearby.length > 0) {
+                    setSelectedPoint({ lat, lng, label: `${nearby.length} event${nearby.length > 1 ? 's' : ''} nearby`, type: 'area', nearby, color: '#00D4FF' })
+                  }
+                }}
+                onGlobeReady={() => setReady(true)}
+                enablePointerInteraction={true}
+              />
+            </Suspense>
+          )
+        )}
+      </div>
+
+      {/* --- UI overlays (all above the map, z-index 10+) --- */}
+
+      {/* View mode toggle */}
+      <div style={{
+        position: 'absolute', top: 16, left: 16, zIndex: 30,
+        display: 'flex', gap: 4,
+        background: 'rgba(10,10,20,0.9)', backdropFilter: 'blur(12px)',
+        border: '1px solid rgba(0,212,255,0.25)', borderRadius: 10,
+        padding: 4,
+      }}>
+        <button
+          onClick={() => setViewMode('satellite')}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '6px 12px', borderRadius: 7, cursor: 'pointer',
+            background: viewMode === 'satellite' ? 'rgba(0,212,255,0.2)' : 'transparent',
+            border: viewMode === 'satellite' ? '1px solid rgba(0,212,255,0.5)' : '1px solid transparent',
+            color: viewMode === 'satellite' ? '#00D4FF' : 'rgba(255,255,255,0.45)',
+            fontSize: 12, fontWeight: 600, transition: 'all 0.2s',
+            fontFamily: 'Space Grotesk, sans-serif',
+          }}
+        >
+          <Map size={13} /> Satellite
+        </button>
+        <button
+          onClick={() => setViewMode('globe')}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '6px 12px', borderRadius: 7, cursor: 'pointer',
+            background: viewMode === 'globe' ? 'rgba(0,212,255,0.2)' : 'transparent',
+            border: viewMode === 'globe' ? '1px solid rgba(0,212,255,0.5)' : '1px solid transparent',
+            color: viewMode === 'globe' ? '#00D4FF' : 'rgba(255,255,255,0.45)',
+            fontSize: 12, fontWeight: 600, transition: 'all 0.2s',
+            fontFamily: 'Space Grotesk, sans-serif',
+          }}
+        >
+          <Globe size={13} /> 3D Globe
+        </button>
+      </div>
 
       {/* Search bar */}
       <div style={{
         position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)',
-        zIndex: 20, width: '90%', maxWidth: 400,
+        zIndex: 30, width: '90%', maxWidth: 400,
       }}>
         <form onSubmit={handleSearch} style={{ display: 'flex', gap: 8 }}>
           <div style={{
@@ -405,7 +684,7 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
 
       {/* Toggle Panel */}
       <div style={{
-        position: 'absolute', top: 72, right: 16, zIndex: 20,
+        position: 'absolute', top: 72, right: 16, zIndex: 30,
         background: 'rgba(10,10,20,0.85)', backdropFilter: 'blur(12px)',
         border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
         padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 4,
@@ -467,10 +746,10 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
         })}
       </div>
 
-      {/* Legend — dynamic based on active layers */}
+      {/* Legend */}
       {legendEntries.length > 0 && (
         <div style={{
-          position: 'absolute', bottom: 80, left: 16, zIndex: 20,
+          position: 'absolute', bottom: 24, left: 16, zIndex: 30,
           background: 'rgba(10,10,20,0.85)', backdropFilter: 'blur(12px)',
           border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
           padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6,
@@ -489,64 +768,30 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
         </div>
       )}
 
-      {/* Zoom controls */}
-      <div style={{
-        position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)',
-        zIndex: 20, display: 'flex', flexDirection: 'column', gap: 8,
-      }}>
-        {[{ icon: Plus, dir: -0.5 }, { icon: Minus, dir: 0.5 }].map(({ icon: Icon, dir }) => (
-          <button
-            key={dir}
-            onClick={() => handleZoom(dir)}
-            style={{
-              width: 36, height: 36, borderRadius: 8,
-              background: 'rgba(10,10,20,0.9)', backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(0,212,255,0.3)',
-              color: '#00D4FF', cursor: 'pointer', display: 'flex',
-              alignItems: 'center', justifyContent: 'center',
-            }}
-          ><Icon size={16} /></button>
-        ))}
-      </div>
-
-      {/* Globe */}
-      {globeSize.w > 0 && (
-        <Suspense fallback={
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#00D4FF', fontSize: 14 }}>
-            Loading Globe...
-          </div>
-        }>
-          <GlobeGL
-            ref={globeRef}
-            width={globeSize.w}
-            height={globeSize.h}
-            globeImageUrl="//unpkg.com/three-globe/example/img/earth-blue-marble.jpg"
-            bumpImageUrl="//unpkg.com/three-globe/example/img/earth-topology.png"
-            backgroundImageUrl="//unpkg.com/three-globe/example/img/night-sky.png"
-            atmosphereColor="#00D4FF"
-            atmosphereAltitude={0.18}
-            pointsData={allPoints}
-            pointLat="lat"
-            pointLng="lng"
-            pointColor="color"
-            pointRadius="size"
-            pointAltitude={d => d.type === 'iss' ? 0.06 : 0.01}
-            pointLabel={pointLabel}
-            onPointClick={(point) => setSelectedPoint({ ...point, nearby: findNearby(point.lat, point.lng) })}
-            onGlobeClick={({ lat, lng }) => {
-              const nearby = findNearby(lat, lng)
-              if (nearby.length > 0) {
-                setSelectedPoint({ lat, lng, label: `${nearby.length} event${nearby.length > 1 ? 's' : ''} nearby`, type: 'area', nearby, color: '#00D4FF' })
-              }
-            }}
-            onGlobeReady={() => setReady(true)}
-            enablePointerInteraction={true}
-          />
-        </Suspense>
+      {/* Zoom controls — only for 3D globe */}
+      {viewMode === 'globe' && (
+        <div style={{
+          position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)',
+          zIndex: 30, display: 'flex', flexDirection: 'column', gap: 8,
+        }}>
+          {[{ icon: Plus, dir: -0.5 }, { icon: Minus, dir: 0.5 }].map(({ icon: Icon, dir }) => (
+            <button
+              key={dir}
+              onClick={() => handleZoom(dir)}
+              style={{
+                width: 36, height: 36, borderRadius: 8,
+                background: 'rgba(10,10,20,0.9)', backdropFilter: 'blur(12px)',
+                border: '1px solid rgba(0,212,255,0.3)',
+                color: '#00D4FF', cursor: 'pointer', display: 'flex',
+                alignItems: 'center', justifyContent: 'center',
+              }}
+            ><Icon size={16} /></button>
+          ))}
+        </div>
       )}
 
-      {/* Selected point popup */}
-      {selectedPoint && (
+      {/* Selected point popup — only in globe mode (satellite uses Leaflet popups) */}
+      {viewMode === 'globe' && selectedPoint && (
         <div style={{
           position: 'absolute', bottom: 80, right: 16,
           maxWidth: 320, zIndex: 30,
@@ -608,7 +853,6 @@ export default function GlobePage({ focusEvent, onClearFocus, anomalyMarkers = [
               {selectedPoint.time}
             </div>
           )}
-          {/* Nearby events */}
           {selectedPoint.nearby && selectedPoint.nearby.length > 0 && (
             <div style={{ marginTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em', marginBottom: 8 }}>
