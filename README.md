@@ -1,16 +1,56 @@
-# React + Vite
+# ATLAS · World Intel Command Center
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A futuristic Tony Stark / J.A.R.V.I.S.-style HUD dashboard that streams real-time
+planetary intel: seismic activity, space weather, the ISS, global news, and more.
+Pure static SPA — no backend required.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **3D Globe** (react-globe.gl) with animated HUD rings, corner brackets, crosshair,
+  a live telemetry rail, a link-status rail, and a scrolling global-intel ticker.
+- **Live ISS Tracker**: plots the station in real time (5 s cadence via
+  `wheretheiss.at`), draws a ±46 min orbit trail from the latest CelesTrak TLE,
+  and computes visible-pass predictions for your geolocation (consent required).
+- **Space Weather** (NOAA SWPC): Kp index + gauge + 24 h history, 3-day Kp
+  forecast, solar-wind speed / density / Bz / Bt, and official SWPC alerts.
+- **Global Intel Feed** (GDELT DOC API with multi-outlet RSS fallback):
+  filterable by world / conflict / space / cyber / climate / economy.
+- **Earthquakes** (USGS 2.5+ M / 24 h), **satellites** (CelesTrak visual),
+  **UAP/UFO**, nuclear facilities, tsunami, bigfoot — all layerable.
+- **Boot sequence** on first load, a **top status bar** with live feed indicators,
+  and **error boundaries** so one broken feed never blanks the app.
 
-## React Compiler
+## Quickstart
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev     # http://localhost:5173
+npm run build   # static output to ./dist
+npm run preview
+```
 
-## Expanding the ESLint configuration
+## Configuration
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+All data sources are free and either no-auth or demo-key:
+
+| Source | Env var | Default |
+|---|---|---|
+| NASA APOD / NEO / EPIC / Mars | `VITE_NASA_API_KEY` | `DEMO_KEY` (rate-limited) |
+
+Create `.env.local` for production keys:
+
+```
+VITE_NASA_API_KEY=your-nasa-key
+```
+
+## Architecture
+
+- Stateless SPA. Page switching is a single `activePage` switch in `src/App.jsx`.
+- Design system lives in `src/hud.css` (`--hud-*` tokens) + `src/components/hud/*`.
+- Data fetchers in `src/utils/*` — each hook-free and individually testable.
+- The react-globe.gl bundle (~1.8 MB) is code-split via `React.lazy`.
+
+## Deploy
+
+Any static host works (Netlify, Vercel, Cloudflare Pages). Point the build at
+`dist/` and publish. No serverless functions needed.

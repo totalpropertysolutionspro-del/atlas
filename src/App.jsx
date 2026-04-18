@@ -7,6 +7,9 @@ import EasterEggs from './components/EasterEggs'
 import SearchOverlay from './components/SearchOverlay'
 import AnomalyPanel from './components/AnomalyPanel'
 import LayerToggleSidebar from './components/LayerToggleSidebar'
+import BootSequence from './components/hud/BootSequence'
+import StatusBar from './components/hud/StatusBar'
+import ErrorBoundary from './components/hud/ErrorBoundary'
 import GlobePage from './pages/GlobePage'
 import LiveFeedsPage from './pages/LiveFeedsPage'
 import EarthquakesPage from './pages/EarthquakesPage'
@@ -18,21 +21,27 @@ import WorldIntelPage from './pages/WorldIntelPage'
 import LibraryPage from './pages/LibraryPage'
 import SolarSystemPage from './pages/SolarSystemPage'
 import AnomalyLogPage from './pages/AnomalyLogPage'
+import SpaceWeatherPage from './pages/SpaceWeatherPage'
+import ISSTrackerPage from './pages/ISSTrackerPage'
+import GlobalIntelPage from './pages/GlobalIntelPage'
 import { getInitialLayers, LAYER_CONFIG } from './config/layers'
+import { memSession } from './utils/memoryStore'
 
 export default function App() {
+  const [booting, setBooting] = useState(() => !memSession.get('atlas-booted'))
   const [activePage, setActivePage] = useState('globe')
   const [globeFocusEvent, setGlobeFocusEvent] = useState(null)
-  const [scanLine, setScanLine] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [anomalies, setAnomalies] = useState([])
-  const [anomalyMarkers, setAnomalyMarkers] = useState([])
+  const [anomalyMarkers] = useState([])
   const [layers, setLayers] = useState(getInitialLayers)
+  const [sourceStatus, setSourceStatus] = useState({
+    usgs: 'idle', swpc: 'idle', iss: 'idle', gdelt: 'idle', celestrak: 'idle',
+  })
 
-  useEffect(() => {
-    const t = setTimeout(() => setScanLine(false), 2500)
-    return () => clearTimeout(t)
-  }, [])
+  const handleBootDone = () => {
+    setBooting(false)
+    memSession.set('atlas-booted', '1')
+  }
 
   useEffect(() => {
     const handler = (e) => {
@@ -45,6 +54,33 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
+  // Lightweight source heartbeat; updates the StatusBar.
+  useEffect(() => {
+    if (booting) return
+    let cancelled = false
+    const ping = async () => {
+      const checks = [
+        ['usgs',      'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_day.geojson'],
+        ['swpc',      'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'],
+        ['iss',       'https://api.wheretheiss.at/v1/satellites/25544'],
+        ['celestrak', 'https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE'],
+      ]
+      const results = await Promise.allSettled(checks.map(([, url]) =>
+        fetch(url, { signal: AbortSignal.timeout(6000) }).then(r => r.ok)
+      ))
+      if (cancelled) return
+      const next = {}
+      checks.forEach(([k], i) => {
+        const r = results[i]
+        next[k] = (r.status === 'fulfilled' && r.value) ? 'live' : 'degraded'
+      })
+      setSourceStatus(s => ({ ...s, ...next, gdelt: 'live' }))
+    }
+    ping()
+    const iv = setInterval(ping, 5 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(iv) }
+  }, [booting])
+
   const handleNavigate = (page) => setActivePage(page)
 
   const handleFocusOnGlobe = (event) => {
@@ -55,13 +91,10 @@ export default function App() {
   const handleAnomalyLocate = (anomaly) => {
     if (anomaly.location) {
       handleFocusOnGlobe({
-        lat: anomaly.location.lat,
-        lng: anomaly.location.lng,
-        label: anomaly.title,
-        type: 'anomaly',
-        color: anomaly.severity === 'critical' ? '#FF3B3B' : '#FF6B35',
-        description: anomaly.description,
-        size: 0.8,
+        lat: anomaly.location.lat, lng: anomaly.location.lng,
+        label: anomaly.title, type: 'anomaly',
+        color: anomaly.severity === 'critical' ? '#ff3b6b' : '#ffb86b',
+        description: anomaly.description, size: 0.8,
       })
     }
   }
@@ -75,86 +108,71 @@ export default function App() {
     setLayers(prev => ({ ...prev, [key]: !prev[key] }))
   }
 
-  const critHighCount = anomalies.filter(a => a.severity === 'critical' || a.severity === 'high').length
   const isGlobe = activePage === 'globe'
+
+  const statusSources = [
+    { key: 'usgs',      label: 'USGS',       status: sourceStatus.usgs },
+    { key: 'swpc',      label: 'NOAA SWPC',  status: sourceStatus.swpc },
+    { key: 'iss',       label: 'ISS',        status: sourceStatus.iss },
+    { key: 'celestrak', label: 'CELESTRAK',  status: sourceStatus.celestrak },
+    { key: 'gdelt',     label: 'GDELT',      status: sourceStatus.gdelt },
+  ]
 
   const renderPage = () => {
     switch (activePage) {
       case 'globe':     return <GlobePage focusEvent={globeFocusEvent} onClearFocus={() => setGlobeFocusEvent(null)} anomalyMarkers={anomalyMarkers} layers={layers} onToggleLayer={toggleLayer} />
-      case 'live':      return <LiveFeedsPage />
+      case 'iss':       return <ISSTrackerPage />
+      case 'swx':       return <SpaceWeatherPage />
+      case 'intel':     return <GlobalIntelPage />
       case 'quakes':    return <EarthquakesPage onFocusGlobe={handleFocusOnGlobe} />
       case 'cosmic':    return <CosmicPage />
       case 'moon':      return <MoonPage />
       case 'mars':      return <MarsPage />
       case 'unknown':   return <UnknownPage onFocusGlobe={handleFocusOnGlobe} />
-      case 'intel':     return <WorldIntelPage />
-      case 'library':   return <LibraryPage />
       case 'solar':     return <SolarSystemPage />
+      case 'live':      return <LiveFeedsPage />
+      case 'library':   return <LibraryPage />
       case 'anomalies': return <AnomalyLogPage onFocusGlobe={handleFocusOnGlobe} />
+      case 'world':     return <WorldIntelPage />
       default:          return <GlobePage anomalyMarkers={anomalyMarkers} layers={layers} onToggleLayer={toggleLayer} />
     }
   }
 
+  if (booting) return <BootSequence onDone={handleBootDone} />
+
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: '#000008', position: 'relative' }}>
+    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: 'var(--hud-bg)', position: 'relative' }}>
       <StarBackground />
       <EasterEggs />
-      {scanLine && <div className="scan-line" style={{ position: 'fixed', zIndex: 9990, top: 0 }} />}
+      <StatusBar sources={statusSources} />
 
-      {/* Globe page: fills full viewport. Other pages: use contained layout */}
       {isGlobe ? (
-        renderPage()
+        <div style={{ position: 'absolute', inset: 0, top: 30 }}>
+          <ErrorBoundary label="GLOBE">{renderPage()}</ErrorBoundary>
+        </div>
       ) : (
         <div style={{
           position: 'absolute',
           inset: 0,
+          top: 30,
           paddingBottom: 60,
-          display: 'flex',
-          flexDirection: 'column',
+          display: 'flex', flexDirection: 'column',
           overflow: 'hidden',
         }}>
-          {/* Top bar for non-globe pages */}
           <div style={{
-            height: 44,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            padding: '0 16px',
-            gap: 10,
-            borderBottom: '1px solid rgba(255,255,255,0.04)',
-            background: 'rgba(10,10,20,0.6)',
+            height: 42, flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+            padding: '0 16px', gap: 10,
+            borderBottom: '1px solid var(--hud-line)',
+            background: 'linear-gradient(180deg, rgba(3,5,9,0.9), rgba(3,5,9,0.65))',
             backdropFilter: 'blur(12px)',
           }}>
-            <span style={{
-              fontSize: 11,
-              color: 'rgba(255,255,255,0.2)',
-              letterSpacing: '0.1em',
-              textTransform: 'uppercase',
-              marginRight: 'auto',
-              paddingLeft: 4,
-              fontFamily: 'Space Grotesk, sans-serif',
-            }}>
-              ATLAS v2
+            <span className="hud-eyebrow" style={{ marginRight: 'auto' }}>
+              ATLAS · OPS / {activePage.toUpperCase()}
             </span>
-            <button
-              onClick={() => setSearchOpen(true)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                background: 'rgba(0,212,255,0.06)',
-                border: '1px solid rgba(0,212,255,0.18)',
-                borderRadius: 8, padding: '5px 12px',
-                color: 'rgba(255,255,255,0.45)',
-                cursor: 'pointer', fontSize: 12,
-                fontFamily: 'Space Grotesk, sans-serif',
-                transition: 'all 0.2s',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = 'rgba(0,212,255,0.12)'; e.currentTarget.style.color = '#00D4FF' }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,212,255,0.06)'; e.currentTarget.style.color = 'rgba(255,255,255,0.45)' }}
-            >
-              <Search size={13} />
-              <span>Search</span>
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.2)', marginLeft: 4 }}>⌘K</span>
+            <button onClick={() => setSearchOpen(true)} className="hud-btn" style={{ padding: '6px 12px' }}>
+              <Search size={12} /> SEARCH
+              <span style={{ fontSize: 9, color: 'var(--hud-text-faint)', marginLeft: 4 }}>⌘K</span>
             </button>
           </div>
 
@@ -167,24 +185,20 @@ export default function App() {
               transition={{ duration: 0.25, ease: 'easeOut' }}
               style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
             >
-              {renderPage()}
+              <ErrorBoundary label={activePage.toUpperCase()}>
+                {renderPage()}
+              </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </div>
       )}
 
-      {/* Layer toggle sidebar — only on globe */}
-      {isGlobe && (
-        <LayerToggleSidebar layers={layers} onToggle={toggleLayer} />
-      )}
+      {isGlobe && <LayerToggleSidebar layers={layers} onToggle={toggleLayer} />}
 
-      {/* Bottom navigation — always visible */}
       <BottomNav activePage={activePage} onNavigate={handleNavigate} />
 
-      {/* Anomaly detection panel */}
       <AnomalyPanel onLocate={handleAnomalyLocate} />
 
-      {/* Global search overlay */}
       {searchOpen && (
         <SearchOverlay
           onNavigate={(page) => { handleNavigate(page); setSearchOpen(false) }}
