@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Search, X, MapPin, Activity, Globe, BookOpen, Newspaper } from 'lucide-react'
+import { memLocal } from '../utils/memoryStore'
 
 // Pages for quick navigation
 const PAGES = [
@@ -61,7 +62,7 @@ export default function SearchOverlay({ onNavigate, onClose }) {
 
     // Search research notes
     try {
-      const notes = JSON.parse(localStorage.getItem(RESEARCH_KEY) || '[]')
+      const notes = JSON.parse(memLocal.get(RESEARCH_KEY) || '[]')
       setNoteResults(notes
         .filter(n =>
           n.title?.toLowerCase().includes(q) ||
@@ -74,7 +75,7 @@ export default function SearchOverlay({ onNavigate, onClose }) {
 
     // Search saved library articles
     try {
-      const saved = JSON.parse(localStorage.getItem('atlas_bookmarks') || '[]')
+      const saved = JSON.parse(memLocal.get('atlas_bookmarks') || '[]')
       setLibraryResults(saved
         .filter(a =>
           a.title?.toLowerCase().includes(q) ||

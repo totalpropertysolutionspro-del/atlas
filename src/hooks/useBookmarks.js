@@ -1,14 +1,15 @@
 import { useState, useCallback } from 'react'
+import { memLocal } from '../utils/memoryStore'
 
 const STORAGE_KEY = 'atlas_saved_articles'
 
 function load() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') }
+  try { return JSON.parse(memLocal.get(STORAGE_KEY) || '[]') }
   catch { return [] }
 }
 
 function persist(items) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+  memLocal.set(STORAGE_KEY, JSON.stringify(items))
 }
 
 export function useBookmarks() {

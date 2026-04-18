@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { AlertTriangle, X, ChevronUp, ChevronDown, Bell, BellOff, RefreshCw, Zap, Eye, Atom, Link2, Footprints } from 'lucide-react'
 import { analyzeData } from '../utils/anomalyDetector'
+import { memLocal } from '../utils/memoryStore'
 
 const SEVERITY_CONFIG = {
   critical: { color: '#FF3B3B', bg: 'rgba(255,59,59,0.12)', border: 'rgba(255,59,59,0.4)', pulse: true, label: 'CRITICAL' },
@@ -41,13 +42,13 @@ if (typeof document !== 'undefined' && !document.getElementById(STYLE_ID)) {
   document.head.appendChild(s)
 }
 
-// Persist anomaly history to localStorage
+// Persist anomaly history in-memory (session-only)
 const STORAGE_KEY = 'atlas_anomaly_history'
 function loadHistory() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') } catch { return [] }
+  try { return JSON.parse(memLocal.get(STORAGE_KEY) || '[]') } catch { return [] }
 }
 function saveHistory(items) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 500))) } catch {}
+  try { memLocal.set(STORAGE_KEY, JSON.stringify(items.slice(0, 500))) } catch {}
 }
 
 export default function AnomalyPanel({ onLocate }) {

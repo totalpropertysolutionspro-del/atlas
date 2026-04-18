@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { AlertTriangle, Search, Trash2, Zap, Eye, Atom, Link2, Footprints, Filter } from 'lucide-react'
+import { memLocal } from '../utils/memoryStore'
 
 const STORAGE_KEY = 'atlas_anomaly_history'
 
@@ -31,7 +32,7 @@ const TYPE_ICONS = {
 }
 
 function loadHistory() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') } catch { return [] }
+  try { return JSON.parse(memLocal.get(STORAGE_KEY) || '[]') } catch { return [] }
 }
 
 export default function AnomalyLogPage({ onFocusGlobe }) {
@@ -49,7 +50,7 @@ export default function AnomalyLogPage({ onFocusGlobe }) {
 
   const clearHistory = () => {
     if (window.confirm('Clear all anomaly history?')) {
-      localStorage.removeItem(STORAGE_KEY)
+      memLocal.remove(STORAGE_KEY)
       setHistory([])
     }
   }

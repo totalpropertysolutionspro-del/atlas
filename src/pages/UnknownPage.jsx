@@ -2,11 +2,14 @@ import { useState, useEffect, useRef } from 'react'
 import { AlertTriangle, MapPin, ExternalLink, Bookmark, BookmarkCheck, RefreshCw, Trash2, Save, Search, Download, Edit3, X, Tag } from 'lucide-react'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { fetchFeed } from '../utils/fetchRSS'
+import { memLocal } from '../utils/memoryStore'
 
 const RESEARCH_KEY = 'atlas_research_notes'
 
 function ResearchBoard() {
-  const [notes, setNotes]       = useState(() => JSON.parse(localStorage.getItem(RESEARCH_KEY) || '[]'))
+  const [notes, setNotes]       = useState(() => {
+    try { return JSON.parse(memLocal.get(RESEARCH_KEY) || '[]') } catch { return [] }
+  })
   const [draft, setDraft]       = useState('')
   const [title, setTitle]       = useState('')
   const [tagsInput, setTagsInput] = useState('')
@@ -17,7 +20,7 @@ function ResearchBoard() {
 
   const persist = (updated) => {
     setNotes(updated)
-    localStorage.setItem(RESEARCH_KEY, JSON.stringify(updated))
+    memLocal.set(RESEARCH_KEY, JSON.stringify(updated))
   }
 
   const save = () => {

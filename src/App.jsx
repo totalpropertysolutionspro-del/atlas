@@ -25,11 +25,10 @@ import SpaceWeatherPage from './pages/SpaceWeatherPage'
 import ISSTrackerPage from './pages/ISSTrackerPage'
 import GlobalIntelPage from './pages/GlobalIntelPage'
 import { getInitialLayers, LAYER_CONFIG } from './config/layers'
+import { memSession } from './utils/memoryStore'
 
 export default function App() {
-  const [booting, setBooting] = useState(() => {
-    try { return !sessionStorage.getItem('atlas-booted') } catch { return true }
-  })
+  const [booting, setBooting] = useState(() => !memSession.get('atlas-booted'))
   const [activePage, setActivePage] = useState('globe')
   const [globeFocusEvent, setGlobeFocusEvent] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -41,7 +40,7 @@ export default function App() {
 
   const handleBootDone = () => {
     setBooting(false)
-    try { sessionStorage.setItem('atlas-booted', '1') } catch {}
+    memSession.set('atlas-booted', '1')
   }
 
   useEffect(() => {
